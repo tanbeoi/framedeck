@@ -1,0 +1,183 @@
+@import "tailwindcss";
+:root {
+  --background: #101413;
+  --foreground: #f0f4ef;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: Arial, Helvetica, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:focus-visible {
+  outline: 3px solid #c7f59a;
+  outline-offset: 6px;
+}
+.site-header {
+  max-width: 1200px;
+  margin: auto;
+  padding: 28px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #303b33;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: #c7f59a;
+  color: #101413;
+  border-radius: 10px;
+}
+nav a {
+  color: #c3cec5;
+  font-size: 14px;
+}
+.page {
+  max-width: 1200px;
+  margin: auto;
+  padding: 0 32px;
+}
+.hero {
+  padding: 100px 0 90px;
+  max-width: 850px;
+}
+.eyebrow {
+  color: #c7f59a;
+  letter-spacing: 0.16em;
+  font-size: 13px;
+  font-weight: 700;
+}
+h1 {
+  font-size: clamp(40px, 7vw, 88px);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+  font-weight: 600;
+  margin: 28px 0;
+}
+h1 span {
+  color: #a6b6ab;
+}
+.intro {
+  color: #b4c1b8;
+  max-width: 520px;
+  font-size: 19px;
+  margin-bottom: 32px;
+}
+.button {
+  display: inline-block;
+  background: #c7f59a;
+  color: #172010;
+  border-radius: 8px;
+  padding: 13px 22px;
+  font-weight: 600;
+}
+.button:hover {
+  background: #dcffbb;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px;
+  border-top: 1px solid #303b33;
+  padding: 36px 0;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.steps p,
+.empty-state p {
+  color: #b4c1b8;
+  margin: 0;
+}
+footer {
+  padding: 32px 0;
+  color: #9aa99e;
+  font-size: 14px;
+}
+.workspace {
+  padding-top: 60px;
+  padding-bottom: 60px;
+}
+.workspace h1 {
+  font-size: clamp(36px, 5vw, 56px);
+}
+.empty-state {
+  margin-top: 48px;
+  padding: 60px 24px;
+  border: 1px dashed #46554a;
+  border-radius: 16px;
+  text-align: center;
+  background: #171e19;
+}
+.empty-state p {
+  max-width: 470px;
+  margin: 0 auto 24px;
+}
+.frame-symbol {
+  font-size: 32px;
+  color: #c7f59a;
+  margin-bottom: 20px;
+}
+.badge {
+  display: inline-block;
+  padding: 5px 12px;
+  background: #29352b;
+  color: #c7f59a;
+  border-radius: 100px;
+  font-size: 14px;
+}
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -100px;
+  background: #c7f59a;
+  color: #101413;
+  padding: 10px;
+  z-index: 10;
+}
+.skip-link:focus {
+  top: 12px;
+}
+@media (max-width: 640px) {
+  .site-header {
+    padding: 20px;
+  }
+  .page {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .hero {
+    padding: 64px 0;
+  }
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
