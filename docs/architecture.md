@@ -1,34 +1,101 @@
-# Framedeck architecture
+# FrameDeck architecture
 
-Framedeck is a swipe-based photo proofing app for photographers and clients.
-The supplied system and data-model diagrams guide the planned architecture.
+## Decision and current state
 
-## Current implementation
+FrameDeck uses one Next.js application in `frontend/`, deployed to Vercel.
+It contains UI and Route Handlers; NestJS and the separate backend deployment
+have been removed from the plan. The current code is a UI starter, with no
+implemented API endpoints, authentication, database or storage integration.
 
-`frontend/` contains a Next.js App Router application using React, TypeScript,
-Tailwind CSS, ESLint, and the `@/*` import alias for `src/`. It includes a
-landing page, a workspace shell at `/dashboard`, shared components, initial
-domain types, and a REST fetch helper. There are no backend calls yet.
-`backend/` is a placeholder for NestJS.
+References: [system design](../System%20Design.png) and
+[object UML](../Objects%20UML.png). Where the diagrams retain StorageConnection
+or Google Drive, the written MVP scope takes precedence: both are deferred.
 
-## Planned system
+## Responsibilities
 
-- Users access the Next.js frontend over HTTPS.
-- The frontend communicates with a NestJS REST API.
-- NestJS owns authentication, users, projects, galleries, share links, photos,
-  media assets, storage, image processing, reviewers, selections, and exports.
-- PostgreSQL stores application records and relationships.
-- Cloudflare R2 stores optimized preview and thumbnail images.
-- Google Drive provides an external image source for folder selection and import.
+| Location / service | Responsibility |
+| --- | --- |
+| `frontend/src/app/` | Pages and layouts |
+| `frontend/src/app/api/` (planned) | Receive HTTP requests, validate input and return responses |
+| `frontend/src/server/` (planned) | Shared server-only access checks, database and storage logic |
+| `frontend/src/components/` | Reusable UI |
+| `frontend/src/lib/` | Shared utilities; browser API helper uses same-origin `/api` paths |
+| Supabase Auth | Photographer accounts and authentication |
+| Supabase PostgreSQL | Profiles, projects, galleries, photos, media assets, share links, reviewers and selections |
+| Cloudflare R2 | Private preview and thumbnail objects |
+| Browser | Local image processing and direct upload of processed images |
 
-A user owns projects; projects contain galleries and reviewers. Galleries
-contain photos, and photos have optimized media assets. Reviewers make photo
-selections using `REJECT`, `KEEP`, or `MUST_HAVE`. Share links can target a
-project or gallery. Photos can originate from local uploads or Google Drive.
+Keep related server logic in small functions. Extract shared functions as
+needed; do not recreate NestJS modules, dependency injection or service layers
+for every entity. Server credentials must stay in server-only code and must
+never use a `NEXT_PUBLIC_` environment variable.
 
-## Integration boundary
+## Request flow
 
-The frontend API URL is configured through `NEXT_PUBLIC_API_URL` (locally
-`http://localhost:3001`). The backend contract, authentication mechanism, CORS,
-reviewer sessions, upload flow, and deployment configuration remain to be
-implemented. No storage credentials belong in the frontend environment.
+For gallery creation: browser sends a same-origin request to a Route Handler;
+the server verifies the photographer, checks project ownership, validates input,
+saves the gallery in PostgreSQL and returns the result. Use appropriate RLS
+policies alongside server checks. Supabase Auth establishes identity; ownership
+checks determine access to application data.
+
+For image uploads:
+
+1. The browser reads a local image and generates an optimised preview and thumbnail.
+2. A Route Handler checks photographer access to the destination gallery and
+   issues temporary presigned upload URLs for server-chosen R2 object keys.
+3. The browser uploads only processed images directly to the private R2 bucket.
+4. The server verifies uploaded assets before finalising metadata and storage
+   references in PostgreSQL. Define retry and incomplete-upload cleanup behaviour
+   before implementing this flow.
+
+Do not upload or retain original files. Original filenames and dimensions are
+metadata, not stored originals. Test processing performance, memory use, image
+orientation and reliability on real mobile browsers before committing to format,
+size and batch limits. R2 browser-upload CORS configuration is still required.
+
+For image viewing, the server checks photographer or reviewer access before
+issuing temporary signed read URLs. Store object keys, not expiring URLs, in
+the database. Revocation stops future access grants; already issued signed URLs
+remain usable until they expire.
+
+## Access rules
+
+- Photographers sign in through Supabase Auth and manage only their own projects,
+  galleries, photos and results. Server checks and RLS enforce ownership.
+- Anyone with a valid project or gallery share link may access its authorised
+  scope. Reviewers enter a name and receive a session; no account or password
+  is required. A name alone is not proof of session ownership.
+- Generate random, unguessable share tokens; store only their hashes. Support
+  revocation and expiry checks.
+- Bind reviewer sessions to the authorised share scope. Every reviewer read or
+  write must validate that scope and current link validity. Derive the reviewer
+  identity from the session rather than trusting a submitted reviewer ID.
+- Reviewers can modify only their own selections. Keep session credentials
+  private to the session and all sensitive service credentials on the server.
+- Define the minimal session mechanism and reviewer database access/RLS approach
+  with the user before implementation. Do not expose reviewer tables publicly
+  or assume a privileged server database client automatically enforces RLS.
+
+## Data model
+
+- Supabase Auth owns photographer identity. `Profile` replaces custom `User`;
+  its ID corresponds to the Supabase Auth user ID.
+- A profile owns projects (`Project.userId`); a project contains galleries and
+  reviewers; a gallery contains photos; photos have preview/thumbnail assets.
+- Share links target a project or gallery and contain `tokenHash`, `scope`,
+  `expiresAt` and `revokedAt`. Define constraints so a gallery link targets a
+  gallery within its project and a project link has no gallery target.
+- A reviewer has at most one current selection per photo, enforced by a unique
+  database constraint on `(reviewerId, photoId)`. Status is `REJECT`, `KEEP` or
+  `MUST_HAVE`; changing a choice updates the existing selection.
+- Reviewer-to-share/session binding needs to be added to the implementation
+  design; the diagram's project association alone does not enforce gallery scope.
+- StorageConnection, Google Drive imports and provider-account handling are
+  deferred. MVP uploads use local files only.
+
+## Before implementation
+
+Review database constraints, RLS, session handling, upload lifecycle and API
+contracts together. Explain significant backend decisions before coding them.
+No major implementation or additional dependencies until the development plan
+has been reviewed. See the [roadmap](roadmap.md).

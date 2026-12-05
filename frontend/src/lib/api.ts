@@ -1,5 +1,3 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -10,13 +8,13 @@ export class ApiError extends Error {
   }
 }
 
-/** Relative API paths only. Authentication will follow the backend contract. */
+/** Browser-only helper for same-origin Next.js Route Handlers. */
 export async function apiRequest<T>(
-  path: `/${string}`,
+  path: `/api/${string}`,
   init?: RequestInit,
 ): Promise<T | undefined> {
-  if (path.startsWith("//")) throw new Error("Expected a relative API path");
-  const response = await fetch(`${API_URL.replace(/\/+$/, "")}${path}`, {
+  if (!path.startsWith("/api/")) throw new Error("Expected an /api/ path");
+  const response = await fetch(path, {
     ...init,
     headers: {
       Accept: "application/json",

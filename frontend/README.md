@@ -1,16 +1,18 @@
-# Framedeck frontend
+# FrameDeck application
 
-See the [root README](../README.md) for setup and verification commands.
+This directory contains both UI and backend code in a single Next.js application.
+See the [root README](../README.md) for setup and checks.
 
-- `src/app/`: Pages, root layout, global styles, and not-found page.
-- `src/components/`: Shared UI components.
-- `src/lib/api.ts`: Fetch wrapper and HTTP error handling for the future NestJS API.
-- `src/types/domain.ts`: Initial project, gallery, and selection types based on the diagrams; validate against future backend DTOs.
+- `src/app/`: Pages, layout, global styles and not-found page.
+- `src/app/api/` (planned): Next.js Route Handlers.
+- `src/server/` (planned): Shared server-only permission, database and storage logic.
+- `src/components/`: Shared UI.
+- `src/lib/api.ts`: Browser fetch helper using same-origin `/api` paths.
+- `src/types/domain.ts`: Initial types; reconcile with reviewed database design.
 
-`NEXT_PUBLIC_API_URL` defaults to `http://localhost:3001`. Configure it in
-`.env.local` before connecting the backend. It is public browser configuration,
-so never include secrets. Changes require restarting development or rebuilding.
-The API client is not called by the starter pages. Authentication and backend
-CORS settings must be defined when the API is implemented.
-
-The starter uses system fonts so builds do not require a font download.
+No Supabase or R2 credentials are needed for the starter. Configure them when
+those integrations are implemented; keep sensitive credentials server-only.
+The unused browser API helper accepts paths such as `/api/galleries` and no
+longer needs NEXT_PUBLIC_API_URL. Relative browser requests are not intended
+for server-side fetching; server code should call shared server functions.
+The starter uses system fonts so builds require no font download.
