@@ -1,13 +1,14 @@
 # FrameDeck development roadmap
 
 This is the proposed MVP sequence. Review each significant backend decision
-with the user before implementation. Only repository alignment is complete;
+with the user before implementation. Repository alignment is complete and the
+local image lab is built; real-device image-processing validation is pending;
 no service integration or product backend is implemented yet.
 
 | Status | Step | AI work | User learning / joint work |
 | --- | --- | --- | --- |
 | [x] | Align repository and docs | Update instructions, architecture and stale API configuration; remove backend placeholder | Review browser → Route Handler → database/storage flow |
-| [ ] | Prototype browser image processing | Processing prototype and test harness | Test real files on phones; choose formats, dimensions and limits |
+| [ ] | Validate browser image processing | Prototype built at `/image-lab`; automated Chrome checks passed | Test real photos on phones using [the checklist](image-lab.md); agree formats, dimensions and limits |
 | [ ] | Design database | Draft migrations and generate types | Review relationships, constraints, Profile/Auth mapping and RLS |
 | [ ] | Photographer authentication | Login UI and integration boilerplate | Understand verified identity, sessions and server credentials |
 | [ ] | Projects and galleries | Forms, lists and UI states | Implement one CRUD flow together with ownership checks and RLS |

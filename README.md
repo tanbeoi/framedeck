@@ -21,6 +21,7 @@ npm run dev
 ```
 
 Open http://localhost:3000. The workspace shell is at `/dashboard`.
+Try local image processing at http://localhost:3000/image-lab (also linked in the navigation).
 The starter currently requires no service credentials. Supabase and R2 are
 not connected yet. There is no separate backend server.
 
@@ -45,8 +46,10 @@ npm start
 - `AGENTS.md`: Project instructions for coding assistants.
 
 Currently implemented: landing page, empty workspace shell, initial domain
-types and an unused browser API helper. Authentication, database persistence,
-image processing, uploads, sharing, proofing, results and exports remain planned.
+types, an unused browser API helper and a local image-processing prototype.
+Authentication, database persistence, uploads, sharing, proofing, results and
+exports remain planned. See [image lab testing](docs/image-lab.md) for prototype
+settings and the device test checklist.
 Google Drive integration and StorageConnection are outside the MVP.
 
 Original image files are never uploaded or retained by FrameDeck. The browser

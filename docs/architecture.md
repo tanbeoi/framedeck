@@ -6,6 +6,11 @@ FrameDeck uses one Next.js application in `frontend/`, deployed to Vercel.
 It contains UI and Route Handlers; NestJS and the separate backend deployment
 have been removed from the plan. The current code is a UI starter, with no
 implemented API endpoints, authentication, database or storage integration.
+The `/image-lab` prototype generates previews and thumbnails locally using
+browser decoding and canvas JPEG encoding, with no image uploads or persistence.
+Experimental RAW inputs use local embedded-preview extraction; HEIC/HEIF uses
+native decoding or a lazy-loaded local decoder. No full RAW conversion is used.
+See [image lab testing](image-lab.md) for experimental settings and limits.
 
 References: [system design](../System%20Design.png) and
 [object UML](../Objects%20UML.png). Where the diagrams retain StorageConnection
