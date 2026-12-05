@@ -10,6 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "extract-raw-preview": "^1.2.0",
+    "heic-to": "^1.6.7",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

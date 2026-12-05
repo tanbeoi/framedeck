@@ -11,6 +11,7 @@ export function SiteHeader() {
       </Link>
       <nav aria-label="Main navigation">
         <Link href="/dashboard">Workspace</Link>
+        <Link href="/image-lab">Image lab</Link>
       </nav>
     </header>
   );
