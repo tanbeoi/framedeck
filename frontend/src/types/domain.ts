@@ -1,35 +1,15 @@
-// Initial frontend models derived from the architecture diagrams.
-// Reconcile with the reviewed Supabase schema when persistence is implemented.
+// Database rows use snake_case, matching the migrations and Supabase responses.
+import type { Database } from "./database";
 export type UUID = string;
-// Google Drive is deferred beyond the MVP.
-export type SourceProvider = "LOCAL_UPLOAD";
-export type SelectionStatus = "REJECT" | "KEEP" | "MUST_HAVE";
-export type ShareScope = "PROJECT" | "GALLERY";
-
-export interface Project {
-  id: UUID;
-  userId: UUID;
-  name: string;
-  description: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Gallery {
-  id: UUID;
-  projectId: UUID;
-  title: string;
-  status: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Selection {
-  id: UUID;
-  reviewerId: UUID;
-  photoId: UUID;
-  status: SelectionStatus;
-  comment: string;
-  createdAt: string;
-  updatedAt: string;
-}
+export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type Project = Database["public"]["Tables"]["projects"]["Row"];
+export type Folder = Database["public"]["Tables"]["folders"]["Row"];
+export type Photo = Database["public"]["Tables"]["photos"]["Row"];
+export type MediaAsset = Database["public"]["Tables"]["media_assets"]["Row"];
+export type ShareLink = Database["public"]["Tables"]["share_links"]["Row"];
+// Session hashes are server-only; browser reviewer models exclude them.
+export type Reviewer = Omit<Database["public"]["Tables"]["reviewers"]["Row"], "session_token_hash">;
+export type Selection = Database["public"]["Tables"]["selections"]["Row"];
+export type ShareScope = Database["public"]["Enums"]["share_scope"];
+export type AssetType = Database["public"]["Enums"]["asset_type"];
+export type SelectionStatus = Database["public"]["Enums"]["selection_status"];

@@ -17,7 +17,7 @@
   server with appropriate Supabase RLS policies.
 - Reviewers need only a valid share link and a name; no mandatory account.
 - Use random share tokens, store their hashes, and support revocation.
-- Bind reviewer sessions to authorised project/gallery scope; verify current
+- Bind reviewer sessions to authorised project/folder scope; verify current
   link validity and session ownership for access and selection changes.
 - Enforce one current selection per reviewer/photo with a database constraint.
 - Keep service credentials server-only; issue temporary signed R2 URLs only
@@ -38,3 +38,11 @@
 
 Run appropriate checks from frontend/: npm run lint, npm run typecheck and
 npm run build. Follow frontend/AGENTS.md for version-specific Next.js guidance.
+
+## Approved database design
+
+- Use supabase/migrations for schema and policy changes; never edit an applied migration.
+- Projects contain optional nested folders and photos at any level. No cross-project moves or folder cycles.
+- The initial migrations are validated locally, but hosted application must be confirmed separately.
+- Reviewer database functions are server-only (service_role); never expose the service key to browsers.
+- Use the SQL access tests and concurrent-folder-move test for database changes.

@@ -5,7 +5,9 @@
 FrameDeck uses one Next.js application in `frontend/`, deployed to Vercel.
 It contains UI and Route Handlers; NestJS and the separate backend deployment
 have been removed from the plan. The current code is a UI starter, with no
-implemented API endpoints, authentication, database or storage integration.
+implemented project or storage APIs. Photographer authentication is now
+implemented with cookie sessions, Route Handlers, a confirmation callback and
+a server-verified dashboard. See [authentication](authentication.md).
 The `/image-lab` prototype generates previews and thumbnails locally using
 browser decoding and canvas JPEG encoding, with no image uploads or persistence.
 Experimental RAW inputs use local embedded-preview extraction; HEIC/HEIF uses
@@ -13,7 +15,7 @@ native decoding or a lazy-loaded local decoder. No full RAW conversion is used.
 See [image lab testing](image-lab.md) for experimental settings and limits.
 
 References: [system design](../System%20Design.png) and
-[object UML](../Objects%20UML.png). Where the diagrams retain StorageConnection
+[object UML](objects-uml.mmd). Where the diagrams retain StorageConnection
 or Google Drive, the written MVP scope takes precedence: both are deferred.
 
 ## Responsibilities
@@ -26,7 +28,7 @@ or Google Drive, the written MVP scope takes precedence: both are deferred.
 | `frontend/src/components/` | Reusable UI |
 | `frontend/src/lib/` | Shared utilities; browser API helper uses same-origin `/api` paths |
 | Supabase Auth | Photographer accounts and authentication |
-| Supabase PostgreSQL | Profiles, projects, galleries, photos, media assets, share links, reviewers and selections |
+| Supabase PostgreSQL | Profiles, projects, folders, photos, media assets, share links, reviewers and selections |
 | Cloudflare R2 | Private preview and thumbnail objects |
 | Browser | Local image processing and direct upload of processed images |
 
@@ -37,16 +39,16 @@ never use a `NEXT_PUBLIC_` environment variable.
 
 ## Request flow
 
-For gallery creation: browser sends a same-origin request to a Route Handler;
+For folder creation: browser sends a same-origin request to a Route Handler;
 the server verifies the photographer, checks project ownership, validates input,
-saves the gallery in PostgreSQL and returns the result. Use appropriate RLS
+saves the folder in PostgreSQL and returns the result. Use appropriate RLS
 policies alongside server checks. Supabase Auth establishes identity; ownership
 checks determine access to application data.
 
 For image uploads:
 
 1. The browser reads a local image and generates an optimised preview and thumbnail.
-2. A Route Handler checks photographer access to the destination gallery and
+2. A Route Handler checks photographer access to the destination folder and
    issues temporary presigned upload URLs for server-chosen R2 object keys.
 3. The browser uploads only processed images directly to the private R2 bucket.
 4. The server verifies uploaded assets before finalising metadata and storage
@@ -66,8 +68,8 @@ remain usable until they expire.
 ## Access rules
 
 - Photographers sign in through Supabase Auth and manage only their own projects,
-  galleries, photos and results. Server checks and RLS enforce ownership.
-- Anyone with a valid project or gallery share link may access its authorised
+  folders, photos and results. Server checks and RLS enforce ownership.
+- Anyone with a valid project or folder share link may access its authorised
   scope. Reviewers enter a name and receive a session; no account or password
   is required. A name alone is not proof of session ownership.
 - Generate random, unguessable share tokens; store only their hashes. Support
@@ -83,20 +85,35 @@ remain usable until they expire.
 
 ## Data model
 
-- Supabase Auth owns photographer identity. `Profile` replaces custom `User`;
-  its ID corresponds to the Supabase Auth user ID.
-- A profile owns projects (`Project.userId`); a project contains galleries and
-  reviewers; a gallery contains photos; photos have preview/thumbnail assets.
-- Share links target a project or gallery and contain `tokenHash`, `scope`,
-  `expiresAt` and `revokedAt`. Define constraints so a gallery link targets a
-  gallery within its project and a project link has no gallery target.
-- A reviewer has at most one current selection per photo, enforced by a unique
-  database constraint on `(reviewerId, photoId)`. Status is `REJECT`, `KEEP` or
-  `MUST_HAVE`; changing a choice updates the existing selection.
-- Reviewer-to-share/session binding needs to be added to the implementation
-  design; the diagram's project association alone does not enforce gallery scope.
-- StorageConnection, Google Drive imports and provider-account handling are
-  deferred. MVP uploads use local files only.
+The approved [object UML](objects-uml.mmd) is implemented by the three SQL files
+in `supabase/migrations/`. Tables and columns use snake_case. The migrations
+are tested locally, not yet applied to hosted Supabase.
+
+- Profile IDs match Supabase Auth user IDs. A signup trigger creates profiles;
+  existing Auth users are backfilled. A profile owns projects.
+- Projects contain photos directly and optional nested folders. A folder has an
+  optional parent; a photo has an optional folder. Composite foreign keys enforce
+  same-project membership. Triggers prevent cycles and project transfers.
+- Original dimensions are nullable, because RAW preview dimensions are not sensor
+  dimensions. Media assets contain private R2 keys for PREVIEW and THUMBNAIL only.
+- PROJECT share links have no folder; FOLDER links include descendants. Scope and
+  token hashes are immutable; revoke a link and create another to change scope.
+- Each reviewer record is one share-link session with a random-token hash and
+  expiry (seven days or the link expiry, whichever comes first).
+- Selections are unique per reviewer/photo and are updated in place.
+- Non-empty folders cannot be deleted. Project deletion cascades its records;
+  storage-object cleanup will be part of the later upload/deletion implementation.
+
+Photographer RLS permits only owner access. Asset records and reviewer results
+are read-only to photographers; verified asset metadata is written by the server.
+Reviewers have no direct table access.
+Three service-role-only RPCs establish reviewer sessions, list in-scope ready
+photos with the session's own choices, and save choices. Future Next.js Route
+Handlers will hold session tokens in HttpOnly cookies and call these functions.
+The RPCs revalidate sessions, link expiry/revocation, readiness and current folder
+scope even though the service role bypasses RLS. Signing R2 URLs remains future work.
+
+See [database setup](../supabase/README.md) for application and verification steps.
 
 ## Before implementation
 
