@@ -2,11 +2,14 @@
 
 Mobile-first photo proofing for photographers and clients.
 
+The current product source of truth is [the 17 December product brief](docs/product-brief.md),
+with its original DOCX saved in `docs/source/`. It supersedes earlier product notes.
+
 ## Stack
 
 - Next.js, React and TypeScript for the UI and backend Route Handlers.
 - Supabase PostgreSQL for application data and Supabase Auth for photographers.
-- Private Cloudflare R2 storage for browser-generated previews and thumbnails.
+- Private Cloudflare R2 for previews, thumbnails and unchanged JPEG originals (planned).
 - Vercel for the single Next.js deployment, in one GitHub repository.
 
 ## Local development
@@ -44,21 +47,27 @@ npm start
 
 ## Structure
 
-- `frontend/`: The entire Next.js application, including future `/api` routes.
+- `frontend/`: The entire Next.js application, including `/api` routes.
 - `docs/architecture.md`: Responsibilities, data flow and access rules.
 - `docs/roadmap.md`: Development checklist and learning responsibilities.
 - `AGENTS.md`: Project instructions for coding assistants.
 
-Currently implemented: landing page, empty workspace shell, initial domain
+Currently implemented: landing page, protected project/folder workspace, database domain
 types, an unused browser API helper and a local image-processing prototype.
 Database migrations and access policies are saved and locally tested; see
 [supabase/README.md](supabase/README.md) before applying them to your project.
 Sign-up, sign-in, confirmation, session refresh and sign-out are implemented.
-Database-backed project pages, uploads, sharing, proofing, results and
+Project creation and owner-filtered listing are implemented on `/dashboard`;
+see [the project walkthrough](docs/projects.md). Project-root and recursive folder navigation, create dialogs, folder rename/move and confirmed safe deletion are implemented.
+Uploads, sharing, proofing, results and
 exports remain planned. See [image lab testing](docs/image-lab.md) for prototype
 settings and the device test checklist.
 Google Drive integration and StorageConnection are outside the MVP.
 
-Original image files are never uploaded or retained by FrameDeck. The browser
-reads them locally to generate previews and thumbnails; only those processed
-images are uploaded. The database retains original filenames and image metadata.
+The upload design retains original JPEGs unchanged for full-quality downloads,
+plus PREVIEW and THUMBNAIL derivatives. RAW files stay local: extract their
+embedded JPEG and upload only processed copies. Uploading is not implemented yet.
+Projects act as root folders: photos can live directly there or in nested folders.
+There is no Gallery entity or folder type. See [folder management](docs/folders.md)
+for the UI, access rules and pending migrations. The new migrations are tested
+locally; this implementation has not applied them to hosted Supabase.

@@ -54,8 +54,8 @@ resolve the header account control inside a request-time Suspense boundary.
 Proxy refreshes sessions on those pages too. No account-specific header is
 shared through a public cache.
 
-The homepage and Image Lab remain public. Workspace project creation and folder
-management are still future features. The service-role key is not used for
+The homepage and Image Lab remain public. Project creation and listing are implemented; folder
+management remains a future feature. See [project flow](projects.md). The service-role key is not used for
 photographer authentication; the publishable key and user session are sufficient.
 
 ## Code locations

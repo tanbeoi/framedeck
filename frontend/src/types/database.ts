@@ -77,6 +77,8 @@ export type Database = { public: { Tables: {
       original_height: number | null;
       position: number;
       created_at: string;
+      input_format: Database["public"]["Enums"]["input_format"] | null;
+      is_hidden_from_clients: boolean;
     };
     Insert: {
       id?: string;
@@ -87,6 +89,8 @@ export type Database = { public: { Tables: {
       original_height?: number | null;
       position?: number;
       created_at?: string;
+      input_format?: Database["public"]["Enums"]["input_format"] | null;
+      is_hidden_from_clients?: boolean;
     };
     Update: {
       id?: string;
@@ -97,6 +101,8 @@ export type Database = { public: { Tables: {
       original_height?: number | null;
       position?: number;
       created_at?: string;
+      input_format?: Database["public"]["Enums"]["input_format"] | null;
+      is_hidden_from_clients?: boolean;
     };
     Relationships: [{"columns": ["folder_id", "project_id"], "isOneToOne": false, "foreignKeyName": "photos_folder_id_project_id_fkey", "referencedColumns": ["id", "project_id"], "referencedRelation": "folders"}, {"columns": ["project_id"], "isOneToOne": false, "foreignKeyName": "photos_project_id_fkey", "referencedColumns": ["id"], "referencedRelation": "projects"}];
   };
@@ -246,9 +252,17 @@ export type Database = { public: { Tables: {
     p_share_token: string;
     p_name: string;
   }; Returns: { reviewer_id: string | null; session_token: string | null; session_expires_at: string | null }[] };
+  delete_empty_project: { Args: {
+    p_project_id: string;
+  }; Returns: string };
   get_reviewer_photos: { Args: {
     p_session_token: string;
+    p_folder_id?: string | null;
   }; Returns: { photo_id: string | null; folder_id: string | null; original_filename: string | null; position: number | null; assets: Json | null; selection: Json | null }[] };
+  get_reviewer_folders: { Args: {
+    p_session_token: string;
+    p_parent_folder_id?: string | null;
+  }; Returns: { folder_id: string | null; name: string | null }[] };
   set_reviewer_selection: { Args: {
     p_session_token: string;
     p_photo_id: string;
@@ -256,7 +270,8 @@ export type Database = { public: { Tables: {
     p_comment?: string | null;
   }; Returns: Database["public"]["Tables"]["selections"]["Row"] };
 }; Enums: {
-  asset_type: "PREVIEW" | "THUMBNAIL";
+  asset_type: "PREVIEW" | "THUMBNAIL" | "ORIGINAL";
   share_scope: "PROJECT" | "FOLDER";
-  selection_status: "REJECT" | "KEEP" | "MUST_HAVE";
+  input_format: "JPEG" | "RAW" | "PNG" | "WEBP" | "HEIC";
+  selection_status: "UNREVIEWED" | "SELECTED" | "REJECTED";
 }; CompositeTypes: { [_ in never]: never }; }; };

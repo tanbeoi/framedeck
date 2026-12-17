@@ -39,5 +39,22 @@ try:
     ) select count(*) from chain where cycle;""")
     assert result.stdout.splitlines()[2].strip() == '0', result.stdout
     print('PASS: simultaneous opposing folder moves cannot create a cycle')
+    deletion = subprocess.Popen(['psql', '-X', '-v', 'ON_ERROR_STOP=1', '-c', """
+      begin; set local statement_timeout = '5s'; set local role authenticated;
+      select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000099',true);
+      select public.delete_empty_project('10000000-0000-0000-0000-000000000099');
+      select pg_sleep(0.5); commit;
+    """], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(0.1)
+    insertion = sql("""
+      begin; set local statement_timeout = '5s';
+      insert into public.photos(project_id,original_filename) values ('10000000-0000-0000-0000-000000000099','racing.jpg');
+      commit;
+    """, check=False)
+    deletion.communicate(timeout=10)
+    # Either insertion wins and deletion is refused, or deletion wins and the
+    # insert fails its project FK. Never permit both to succeed.
+    assert (deletion.returncode == 0) != (insertion.returncode == 0), 'Photo insertion and project deletion cannot both succeed'
+    print('PASS: concurrent insertion cannot bypass the project deletion guard')
 finally:
     sql("delete from auth.users where id = '00000000-0000-0000-0000-000000000099';")

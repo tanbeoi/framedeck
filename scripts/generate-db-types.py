@@ -24,7 +24,7 @@ functions = query("""select jsonb_agg(jsonb_build_object('name',p.proname,'names
  (select jsonb_agg(t.typname order by k.ord) from unnest(coalesce(p.proallargtypes,p.proargtypes::oid[])) with ordinality k(id,ord) join pg_type t on t.oid=k.id),
  'modes',p.proargmodes,'defaults',p.pronargdefaults,'return',t.typname,'set',p.proretset))
  from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_type t on t.oid=p.prorettype
- where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','set_reviewer_selection')""")
+ where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','get_reviewer_folders','set_reviewer_selection','delete_empty_project')""")
 
 
 def ts(typename):
@@ -57,13 +57,15 @@ for f in functions:
     outputs=[(n,t) for n,t,m in zip(f['names'],f['types'],modes) if m in ('o','t')]
     out.append(f'  {f["name"]}: {{ Args: {{\n')
     for i,(name,kind) in enumerate(inputs):
-        out.append(f'    {name}{"?" if i>=len(inputs)-f["defaults"] else ""}: {ts(kind)}{" | null" if name=="p_comment" else ""};\n')
+        out.append(f'    {name}{"?" if i>=len(inputs)-f["defaults"] else ""}: {ts(kind)}{" | null" if name in ("p_comment", "p_folder_id", "p_parent_folder_id") else ""};\n')
     out.append('  }; Returns: ')
     if outputs:
         # SQL output parameters can be null; model this conservatively.
         out.append('{ '+ '; '.join(f'{n}: {ts(t)} | null' for n,t in outputs)+' }[]')
-    else:
+    elif f['return'] in tables:
         out.append(f'Database["public"]["Tables"]["{f["return"]}"]["Row"]')
+    else:
+        out.append(ts(f['return']))
     out.append(' };\n')
 out.append('}; Enums: {\n')
 for name,labels in enums.items(): out.append(f'  {name}: '+ ' | '.join(json.dumps(label) for label in labels)+';\n')

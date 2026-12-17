@@ -1,33 +1,35 @@
-# FrameDeck development roadmap
+# FrameDeck development checklist
 
-This is the proposed MVP sequence. Review each significant backend decision
-with the user before implementation. Repository alignment is complete and the
-local image lab is built; real-device image-processing validation is pending;
-database migrations and policies are locally validated; hosted application and
-product endpoints are pending.
+Source of truth: [17 December product brief](product-brief.md). Project is the
+root folder. JPEG originals are retained; RAW originals are never stored.
 
-| Status | Step | AI work | User learning / joint work |
-| --- | --- | --- | --- |
-| [x] | Align repository and docs | Update instructions, architecture and stale API configuration; remove backend placeholder | Review browser → Route Handler → database/storage flow |
-| [ ] | Validate browser image processing | Prototype built at `/image-lab`; automated Chrome checks passed | Test real photos on phones using [the checklist](image-lab.md); agree formats, dimensions and limits |
-| [x] | Design database | Approved schema saved as three migrations; PostgreSQL tests and generated types | Review relationships, constraints, Profile/Auth mapping and RLS |
-| [ ] | Apply database migrations to hosted Supabase | Use the reviewed migrations | Apply through SQL Editor or authenticated CLI; confirm project before applying |
-| [x] | Photographer authentication implementation | Signup, confirmation, login, logout and protected dashboard; isolated integration tests | Understand verified identity, session cookies and refresh |
-| [ ] | Test real photographer signup | Hosted configuration and email validation | Complete the walkthrough in authentication.md with your email |
-| [ ] | Projects and folders | Forms, lists and UI states | Implement one CRUD flow together with ownership checks and RLS |
-| [ ] | Upload pipeline | Processing utilities, progress and retries | Review signing, upload verification, metadata finalisation and cleanup |
-| [ ] | Sharing and reviewer sessions | Sharing controls and name entry | Review token hashing, revocation, scope and session ownership |
-| [ ] | Swipe proofing | Gestures, buttons and responsive feedback | Validate photo access and save one current selection per reviewer/photo |
-| [ ] | Results and exports | Results UI, filtering and filename/CSV export | Define multiple-reviewer results and verify photographer access |
-| [ ] | Test, deploy and validate | Regression automation and deployment preparation | Review permission tests, configure service accounts and test with photographers |
+| Done | Step | Who / acceptance |
+| --- | --- | --- |
+| [x] | Align existing app and documentation | AI: project root, recursive folders, current brief saved locally |
+| [x] | Local Image Lab | AI built JPEG/PNG/WebP, experimental RAW and HEIC processing; user tested Sony/Fujifilm; broader device testing remains |
+| [x] | Photographer auth | Signup, confirmation, signin, signout, protected workspace; user confirmed hosted email flow |
+| [x] | Projects | Create dialog, owner-only list, open root, confirmed safe deletion |
+| [x] | Nested folders | Create, rename, move, breadcrumbs, safe deletion; root photos need no folder |
+| [x] | Align database to brief locally | New migration: JPEG ORIGINAL rules, input format, hidden visibility, reviewer states and immediate-location RPCs |
+| [ ] | Apply pending migrations to Supabase | Together: inspect history/dry-run, apply only unapplied files, confirm hosted behaviour |
+| [ ] | Upload one photo | Together: private R2, signed direct upload, object verification, save metadata, retry/cleanup; retain original JPEG bytes, never RAW |
+| [ ] | Browse photos | AI builds justified uncropped grid, density control and Quick Look; test root/folder scope and slow phones together |
+| [ ] | Photographer culling | Together: selected/rejected filters, hide/restore, undo and confirmed deletion with R2 cleanup; immediate photos only |
+| [ ] | Share project or folder | Together: link hashing/revocation, name entry, session cookie, current descendant/visibility checks on all reads and writes |
+| [ ] | Reviewer proofing | AI handles gestures/UI; implement SELECTED/REJECTED/UNREVIEWED persistence and comments together; never modify another session |
+| [ ] | Results and delivery | Private per-reviewer picks/comments, filename export, original JPEG or RAW-derived preview downloads; agree large ZIP strategy first |
+| [ ] | Validate and deploy | Permission regression tests, device/camera/network tests, Vercel settings and real photographer/client trials |
 
-First functional milestone: a photographer signs in, creates a project and
-folder, and uploads one processed photo.
+The next implementation milestone is one persistent upload into either project
+root or an opened folder, with both derivatives verified. Agree upload lifecycle
+and R2 settings before coding that step. No upload feature was added by the
+folder/model update.
 
-AI may own repetitive UI, formatting, documentation drafts and test automation.
-The user stays involved in data design, authorisation, RLS, reviewer sessions,
-upload lifecycle and selection logic. Explain those decisions before coding.
+AI can handle repetitive UI, docs and regression automation. Learn and review
+schema relationships, ownership/RLS, sessions, upload verification, culling and
+selection logic together. No new framework or backend deployment is needed.
 
-Google Drive, StorageConnection, original-file storage and mandatory reviewer
-accounts are outside MVP scope. Avoid adding layers or dependencies without a
-concrete need.
+V1.1: pinch/drag selection, transitions, long-press previews, comparison and
+folder drag-and-drop. Future: versions, Lightroom/Google Drive, grade voting.
+Mandatory reviewer accounts, original RAW storage and a RAW editing engine are
+outside the current plan.

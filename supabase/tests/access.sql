@@ -27,7 +27,7 @@ insert into public.photos(id, project_id, folder_id, original_filename) values
 reset role;
 insert into public.media_assets(photo_id, asset_type, storage_path, mime_type, width, height, file_size)
 select p.id, a, p.id::text || '/' || a::text || '.jpg', 'image/jpeg', 320, 200, 1000
-from public.photos p cross join unnest(enum_range(null::public.asset_type)) a where p.original_filename <> 'incomplete.jpg';
+from public.photos p cross join unnest(array['PREVIEW','THUMBNAIL']::public.asset_type[]) a where p.original_filename <> 'incomplete.jpg';
 set local role authenticated;
 insert into public.share_links(id, project_id, folder_id, scope, token_hash) values
 ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'FOLDER', repeat('1',64));
@@ -60,24 +60,24 @@ set local role service_role;
 select * from public.create_reviewer_session(repeat('a',64),'Client One') \gset first_
 select * from public.create_reviewer_session(repeat('a',64),'Client Two') \gset second_
 select * from public.create_reviewer_session(repeat('b',64),'Project Client') \gset project_
-select pg_temp.check_true((select count(*) = 1 from public.get_reviewer_photos(:'first_session_token')), 'Folder share includes nested photo, excludes root');
-select pg_temp.check_true((select count(*) = 2 from public.get_reviewer_photos(:'project_session_token')), 'Project share includes root, excludes incomplete uploads');
-select public.set_reviewer_selection(:'first_session_token', '30000000-0000-0000-0000-000000000002', 'KEEP', 'Nice');
-select public.set_reviewer_selection(:'first_session_token', '30000000-0000-0000-0000-000000000002', 'MUST_HAVE', null);
+select pg_temp.check_true((select count(*) = 1 from public.get_reviewer_photos(:'first_session_token', '20000000-0000-0000-0000-000000000002')), 'Opening descendant lists its immediate photo, excludes root');
+select pg_temp.check_true((select count(*) = 1 from public.get_reviewer_photos(:'project_session_token')), 'Project opens root only, excludes descendants and incomplete uploads');
+select public.set_reviewer_selection(:'first_session_token', '30000000-0000-0000-0000-000000000002', 'SELECTED', 'Nice');
+select public.set_reviewer_selection(:'first_session_token', '30000000-0000-0000-0000-000000000002', 'SELECTED', null);
 select pg_temp.check_true((select count(*) = 1 from public.selections), 'Repeated choice updates one current selection');
-select pg_temp.check_true((select status = 'MUST_HAVE' from public.selections), 'Choice updated');
-select pg_temp.check_true((select selection is null from public.get_reviewer_photos(:'second_session_token')), 'Another session cannot read first choices');
-select public.set_reviewer_selection(:'second_session_token', '30000000-0000-0000-0000-000000000002', 'REJECT', null);
+select pg_temp.check_true((select status = 'SELECTED' from public.selections), 'Choice updated');
+select pg_temp.check_true((select selection->>'status' = 'UNREVIEWED' from public.get_reviewer_photos(:'second_session_token', '20000000-0000-0000-0000-000000000002')), 'Another session cannot read first choices');
+select public.set_reviewer_selection(:'second_session_token', '30000000-0000-0000-0000-000000000002', 'REJECTED', null);
 select pg_temp.check_true((select count(*) = 2 from public.selections), 'Sessions maintain independent choices');
-select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'first_session_token','30000000-0000-0000-0000-000000000001','KEEP'), '42501','Folder reviewer cannot select root photo');
-select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'project_session_token','30000000-0000-0000-0000-000000000003','KEEP'), '42501','Cannot select incomplete photo');
+select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'first_session_token','30000000-0000-0000-0000-000000000001','SELECTED'), '42501','Folder reviewer cannot select root photo');
+select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'project_session_token','30000000-0000-0000-0000-000000000003','SELECTED'), '42501','Cannot select incomplete photo');
 select pg_temp.expect_error($q$select * from public.get_reviewer_photos(repeat('f',64))$q$, '42501', 'Forged session rejected');
 select pg_temp.expect_error($q$select * from public.create_reviewer_session(repeat('f',64),'Client')$q$, '42501', 'Forged share rejected');
 reset role;
 update public.photos set folder_id = '20000000-0000-0000-0000-000000000003' where id = '30000000-0000-0000-0000-000000000002';
 set local role service_role;
 select pg_temp.check_true((select count(*) = 0 from public.get_reviewer_photos(:'first_session_token')), 'Moving photo out removes reviewer access');
-select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'first_session_token','30000000-0000-0000-0000-000000000002','KEEP'), '42501','Existing selection cannot bypass moved-photo scope');
+select pg_temp.expect_error(format('select public.set_reviewer_selection(%L,%L,%L)', :'first_session_token','30000000-0000-0000-0000-000000000002','SELECTED'), '42501','Existing selection cannot bypass moved-photo scope');
 reset role;
 update public.share_links set revoked_at = now() where id = '40000000-0000-0000-0000-000000000001';
 set local role service_role;

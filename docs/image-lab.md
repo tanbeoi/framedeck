@@ -38,7 +38,8 @@ from the local file and never persisted by the app.
 - HEIC's comparison source is a decoded JPEG; its size differs from the input.
   Original RAW sensor dimensions are not inferred from preview dimensions.
 
-These settings are not final MVP requirements. Decoding precedes the pixel-limit
+The 17 December brief adopts these preview/thumbnail settings; input caps and
+experimental camera support still need real-device validation. Decoding precedes the pixel-limit
 check, so large files may still stress mobile memory. Resizing and RAW extraction run on the
 main thread and can briefly affect responsiveness; HEIC fallback decoding uses
 a worker. Colour and encoding depend
@@ -90,3 +91,11 @@ application code chunks is expected and does not send selected image bytes.
 
 API references: [createImageBitmap](https://developer.mozilla.org/en-US/docs/Web/API/Window/createImageBitmap)
 and [canvas.toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob).
+
+## Relationship to the current product brief
+
+Image Lab remains local and never uploads a file. The future upload flow retains
+the untouched input JPEG separately from these generated images. Do not use a
+rotated/re-encoded comparison source as the retained original. RAW inputs upload
+only PREVIEW/THUMBNAIL; original RAW bytes are never retained. See [the current
+brief](product-brief.md).

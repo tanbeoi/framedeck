@@ -25,11 +25,11 @@ export default function Home() {
           {[
             [
               "Organize your work",
-              "Keep shoots in projects and photographs in galleries.",
+              "Keep photos at the project root or organise them into nested folders.",
             ],
             [
               "Share a perspective",
-              "Invite clients to review a project or an individual gallery.",
+              "Invite clients to review a project or an individual folder.",
             ],
             [
               "Find the final frames",

@@ -1,123 +1,111 @@
 # FrameDeck architecture
 
-## Decision and current state
+Product authority: [17 December brief](product-brief.md). Project is the root folder.
+This supersedes the interim gallery model and the old no-originals policy.
 
-FrameDeck uses one Next.js application in `frontend/`, deployed to Vercel.
-It contains UI and Route Handlers; NestJS and the separate backend deployment
-have been removed from the plan. The current code is a UI starter, with no
-implemented project or storage APIs. Photographer authentication is now
-implemented with cookie sessions, Route Handlers, a confirmation callback and
-a server-verified dashboard. See [authentication](authentication.md).
-The `/image-lab` prototype generates previews and thumbnails locally using
-browser decoding and canvas JPEG encoding, with no image uploads or persistence.
-Experimental RAW inputs use local embedded-preview extraction; HEIC/HEIF uses
-native decoding or a lazy-loaded local decoder. No full RAW conversion is used.
-See [image lab testing](image-lab.md) for experimental settings and limits.
+## Application and responsibilities
 
-References: [system design](../System%20Design.png) and
-[object UML](objects-uml.mmd). Where the diagrams retain StorageConnection
-or Google Drive, the written MVP scope takes precedence: both are deferred.
+One Next.js application in `frontend/`, one Vercel deployment. Supabase Auth
+verifies photographers; Supabase PostgreSQL stores records. Private Cloudflare
+R2 will store preview/thumbnail JPEGs and unchanged original JPEGs. RAW originals
+never leave the browser. Google Drive and StorageConnection are deferred.
 
-## Responsibilities
+- `src/app/`: pages and layouts. Protected pages verify the user server-side.
+- `src/app/api/`: HTTP validation, session/ownership checks and responses.
+- `src/server/`: small shared server-only database functions; no NestJS layers.
+- `src/components/`: forms, navigation, dialogs and other shared UI.
+- `src/lib/process-photo.ts`: existing local JPEG/PNG/WebP, RAW-preview and HEIC processing.
 
-| Location / service | Responsibility |
-| --- | --- |
-| `frontend/src/app/` | Pages and layouts |
-| `frontend/src/app/api/` (planned) | Receive HTTP requests, validate input and return responses |
-| `frontend/src/server/` (planned) | Shared server-only access checks, database and storage logic |
-| `frontend/src/components/` | Reusable UI |
-| `frontend/src/lib/` | Shared utilities; browser API helper uses same-origin `/api` paths |
-| Supabase Auth | Photographer accounts and authentication |
-| Supabase PostgreSQL | Profiles, projects, folders, photos, media assets, share links, reviewers and selections |
-| Cloudflare R2 | Private preview and thumbnail objects |
-| Browser | Local image processing and direct upload of processed images |
-
-Keep related server logic in small functions. Extract shared functions as
-needed; do not recreate NestJS modules, dependency injection or service layers
-for every entity. Server credentials must stay in server-only code and must
-never use a `NEXT_PUBLIC_` environment variable.
+Implemented: auth, project creation/listing, project-root and recursive folder
+navigation, folder creation/rename/moves, breadcrumbs and confirmed safe deletion.
+Root/folder views query immediate photo metadata only. Actual image display,
+uploading, culling, share controls, reviewer screens and downloads remain future work.
+Image Lab works locally without uploading or retaining files on the server.
+See [folders](folders.md), [projects](projects.md) and [authentication](authentication.md).
 
 ## Request flow
 
-For folder creation: browser sends a same-origin request to a Route Handler;
-the server verifies the photographer, checks project ownership, validates input,
-saves the folder in PostgreSQL and returns the result. Use appropriate RLS
-policies alongside server checks. Supabase Auth establishes identity; ownership
-checks determine access to application data.
+Browser → same-origin Route Handler → verified user and project ownership →
+Supabase query with user-session RLS → response. Server pages call the shared
+server functions directly. Responses are private/no-store, preserving refreshed
+session cookies. A service-role key is not needed for photographer CRUD.
 
-For image uploads:
+Folder moves update `parent_folder_id` within the same project. Composite foreign
+keys and database cycle guards are the final authority. Hierarchy changes lock
+the project so simultaneous moves cannot introduce cycles. Root is represented
+by a null parent/location, not a special hidden folder row.
 
-1. The browser reads a local image and generates an optimised preview and thumbnail.
-2. A Route Handler checks photographer access to the destination folder and
-   issues temporary presigned upload URLs for server-chosen R2 object keys.
-3. The browser uploads only processed images directly to the private R2 bucket.
-4. The server verifies uploaded assets before finalising metadata and storage
-   references in PostgreSQL. Define retry and incomplete-upload cleanup behaviour
-   before implementing this flow.
+## Data and access
 
-Do not upload or retain original files. Original filenames and dimensions are
-metadata, not stored originals. Test processing performance, memory use, image
-orientation and reliability on real mobile browsers before committing to format,
-size and batch limits. R2 browser-upload CORS configuration is still required.
+The migration-backed [UML](objects-uml.mmd) uses eight public tables: profiles,
+projects, folders, photos, media_assets, share_links, reviewers and selections.
 
-For image viewing, the server checks photographer or reviewer access before
-issuing temporary signed read URLs. Store object keys, not expiring URLs, in
-the database. Revocation stops future access grants; already issued signed URLs
-remain usable until they expire.
+- Profile.id matches Supabase Auth's user ID. Signup creates the profile.
+- A Project owns root photos and folders. Folder parents are optional and recursive.
+- Photo has required project_id and nullable folder_id. Original filename is retained;
+  original dimensions can be unknown, especially for embedded RAW previews.
+- Input format records JPEG/RAW/PNG/WEBP/HEIC. Historical unknown formats remain null.
+- Required PREVIEW and THUMBNAIL determine readiness; optional ORIGINAL is JPEG only.
+  An ORIGINAL asset cannot be registered for RAW/unknown inputs or a non-JPEG MIME type.
+- Photo.is_hidden_from_clients defaults false. Photographers retain access to hidden
+  photos; reviewer reads and selection writes exclude them. Reviewer rejection
+  changes only that session's selection, never global visibility.
+- Selection states are UNREVIEWED, SELECTED and REJECTED. One row per reviewer/photo.
+  Missing selection reads as UNREVIEWED. Old REJECT becomes REJECTED; old KEEP and
+  MUST_HAVE become SELECTED. Exact prior states are backed up privately by migration.
+- PROJECT links have no folder target; FOLDER links cover that folder and descendants.
+  Token and target are immutable; revoke/create to change them. Store token hashes only.
 
-## Access rules
+RLS restricts photographer data to its owner. Verified asset metadata and reviewer
+choices cannot be forged by photographer table writes. Reviewers have no public
+table access or required account. Their name is display data, not authentication.
+Service credentials always stay server-only.
 
-- Photographers sign in through Supabase Auth and manage only their own projects,
-  folders, photos and results. Server checks and RLS enforce ownership.
-- Anyone with a valid project or folder share link may access its authorised
-  scope. Reviewers enter a name and receive a session; no account or password
-  is required. A name alone is not proof of session ownership.
-- Generate random, unguessable share tokens; store only their hashes. Support
-  revocation and expiry checks.
-- Bind reviewer sessions to the authorised share scope. Every reviewer read or
-  write must validate that scope and current link validity. Derive the reviewer
-  identity from the session rather than trusting a submitted reviewer ID.
-- Reviewers can modify only their own selections. Keep session credentials
-  private to the session and all sensitive service credentials on the server.
-- Define the minimal session mechanism and reviewer database access/RLS approach
-  with the user before implementation. Do not expose reviewer tables publicly
-  or assume a privileged server database client automatically enforces RLS.
+## Reviewer backend contract
 
-## Data model
+Server-only RPCs validate hashed session credentials, session/link expiry,
+revocation and live scope on every request. They coordinate with folder moves
+through project locks. Future Route Handlers will keep session tokens in HttpOnly,
+SameSite cookies (Secure in production), validate writes and sign R2 URLs.
 
-The approved [object UML](objects-uml.mmd) is implemented by the three SQL files
-in `supabase/migrations/`. Tables and columns use snake_case. The migrations
-are tested locally, not yet applied to hosted Supabase.
+- `create_reviewer_session`: validates link + name and returns an opaque session.
+- `get_reviewer_folders`: lists immediate child folders in the opened location.
+- `get_reviewer_photos`: lists immediate, visible, ready photos with only this
+  session's choices; it never flattens descendant photos into the current view.
+- `set_reviewer_selection`: derives reviewer from session and upserts their choice.
 
-- Profile IDs match Supabase Auth user IDs. A signup trigger creates profiles;
-  existing Auth users are backfilled. A profile owns projects.
-- Projects contain photos directly and optional nested folders. A folder has an
-  optional parent; a photo has an optional folder. Composite foreign keys enforce
-  same-project membership. Triggers prevent cycles and project transfers.
-- Original dimensions are nullable, because RAW preview dimensions are not sensor
-  dimensions. Media assets contain private R2 keys for PREVIEW and THUMBNAIL only.
-- PROJECT share links have no folder; FOLDER links include descendants. Scope and
-  token hashes are immutable; revoke a link and create another to change scope.
-- Each reviewer record is one share-link session with a random-token hash and
-  expiry (seven days or the link expiry, whichever comes first).
-- Selections are unique per reviewer/photo and are updated in place.
-- Non-empty folders cannot be deleted. Project deletion cascades its records;
-  storage-object cleanup will be part of the later upload/deletion implementation.
+An omitted location opens the shared folder, or project root for a project link.
+A folder link can navigate within its descendants but cannot access root/siblings.
+Moving a photo or folder out of scope immediately stops new grants and selections.
+Already issued signed R2 URLs remain usable until expiry; use short lifetimes.
+Future download and image-signing endpoints must reuse these live permission checks.
 
-Photographer RLS permits only owner access. Asset records and reviewer results
-are read-only to photographers; verified asset metadata is written by the server.
-Reviewers have no direct table access.
-Three service-role-only RPCs establish reviewer sessions, list in-scope ready
-photos with the session's own choices, and save choices. Future Next.js Route
-Handlers will hold session tokens in HttpOnly cookies and call these functions.
-The RPCs revalidate sessions, link expiry/revocation, readiness and current folder
-scope even though the service role bypasses RLS. Signing R2 URLs remains future work.
+## Upload and delivery plan
 
-See [database setup](../supabase/README.md) for application and verification steps.
+1. Browser processes JPEG/RAW into PREVIEW (up to 1920px, 85% quality) and THUMBNAIL
+   (up to 320px, 75%), preserving orientation and aspect ratio without enlargement.
+2. Server validates destination ownership and issues signed upload URLs for
+   server-chosen keys. Root destinations are valid; no folder is required.
+3. Browser uploads derivatives plus untouched original JPEG for JPEG input only,
+   directly to private R2. RAW input uploads derivatives only.
+4. Server verifies objects before finalising records. Define retries, abandoned
+   uploads and object cleanup before implementing persistence.
 
-## Before implementation
+JPEG downloads use ORIGINAL; RAW downloads use PREVIEW with quality clearly stated.
+Image Lab's PNG/WebP/HEIC support remains local; retaining originals is JPEG-only.
+Quick Look, justified grids, folder-scoped culling/review and delivery follow the
+brief. Review auto-advance and large ZIP strategy before implementing them.
+Do not stream multi-GB archives through a Next.js function by default.
 
-Review database constraints, RLS, session handling, upload lifecycle and API
-contracts together. Explain significant backend decisions before coding them.
-No major implementation or additional dependencies until the development plan
-has been reviewed. See the [roadmap](roadmap.md).
+## Deletion and rollout
+
+Folders with photos, children or target share links cannot currently be deleted.
+Project deletion uses owner-verified `delete_empty_project`, refusing any project
+with photos and cascading its empty folders. Permanent photo deletion must later
+remove R2 objects as well as records; swipe rejection never deletes.
+
+Historical migrations are immutable. New migrations add guarded deletion and
+17 December model changes, preserving IDs and locations. See [database setup](../supabase/README.md).
+They are validated on disposable PostgreSQL, not applied to hosted Supabase by
+this implementation. Auth and initial three migrations were previously tested
+by the user; confirm remote migration history before applying pending files.

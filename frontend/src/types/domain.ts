@@ -13,3 +13,4 @@ export type Selection = Database["public"]["Tables"]["selections"]["Row"];
 export type ShareScope = Database["public"]["Enums"]["share_scope"];
 export type AssetType = Database["public"]["Enums"]["asset_type"];
 export type SelectionStatus = Database["public"]["Enums"]["selection_status"];
+export type InputFormat = Database["public"]["Enums"]["input_format"];
