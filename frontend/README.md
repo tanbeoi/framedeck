@@ -31,7 +31,12 @@ The starter uses system fonts so builds require no font download.
 
 See [image lab testing](../docs/image-lab.md) for settings and manual tests.
 
-Current product requirements: [17 December brief](../docs/product-brief.md).
+Current product requirements: [18 December master brief](../docs/product-brief.md).
 Project/folder management: [setup and migrations](../docs/folders.md).
 Creation uses native dialogs; deletion requires confirmation. No image uploading
 is included. `src/server/folders.ts` queries immediate children, root/folder photos and ancestors.
+
+Image Lab has a per-batch Optimised/Original selector and local MASTER/ORIGINAL,
+PREVIEW and THUMBNAIL results. `npm run test:image-lab` runs real headless Chrome
+checks (set CHROME_BIN outside macOS). No R2 upload is included. See
+[processing rules](../docs/image-lab.md) and [database setup](../supabase/README.md).

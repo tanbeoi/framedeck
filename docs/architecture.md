@@ -1,13 +1,13 @@
 # FrameDeck architecture
 
-Product authority: [17 December brief](product-brief.md). Project is the root folder.
+Product authority: [18 December master brief](product-brief.md). Project is the root folder.
 This supersedes the interim gallery model and the old no-originals policy.
 
 ## Application and responsibilities
 
 One Next.js application in `frontend/`, one Vercel deployment. Supabase Auth
 verifies photographers; Supabase PostgreSQL stores records. Private Cloudflare
-R2 will store preview/thumbnail JPEGs and unchanged original JPEGs. RAW originals
+R2 will store preview/thumbnail JPEGs and a retained MASTER or ORIGINAL for each photo. RAW originals
 never leave the browser. Google Drive and StorageConnection are deferred.
 
 - `src/app/`: pages and layouts. Protected pages verify the user server-side.
@@ -45,8 +45,10 @@ projects, folders, photos, media_assets, share_links, reviewers and selections.
 - Photo has required project_id and nullable folder_id. Original filename is retained;
   original dimensions can be unknown, especially for embedded RAW previews.
 - Input format records JPEG/RAW/PNG/WEBP/HEIC. Historical unknown formats remain null.
-- Required PREVIEW and THUMBNAIL determine readiness; optional ORIGINAL is JPEG only.
-  An ORIGINAL asset cannot be registered for RAW/unknown inputs or a non-JPEG MIME type.
+- Effective upload_quality is OPTIMISED or ORIGINAL, decided by the photographer at upload. Only JPEG can use ORIGINAL; all other supported formats use OPTIMISED.
+- Readiness requires PREVIEW, THUMBNAIL and one matching MASTER or ORIGINAL. MASTER must be JPEG with long edge at most 4000px. ORIGINAL must be JPEG input bytes unchanged.
+- A partial unique index permits at most one downloadable asset; incomplete uploads may temporarily have none. Reviewer reads and selections reject incomplete photos.
+- Historical ORIGINAL records keep their keys/metadata and resolve to ORIGINAL quality. Preview-only history keeps unknown quality and stays incomplete; no silent re-encoding or promotion.
 - Photo.is_hidden_from_clients defaults false. Photographers retain access to hidden
   photos; reviewer reads and selection writes exclude them. Reviewer rejection
   changes only that session's selection, never global visibility.
@@ -82,17 +84,17 @@ Future download and image-signing endpoints must reuse these live permission che
 
 ## Upload and delivery plan
 
-1. Browser processes JPEG/RAW into PREVIEW (up to 1920px, 85% quality) and THUMBNAIL
-   (up to 320px, 75%), preserving orientation and aspect ratio without enlargement.
+1. Photographer chooses Optimised (default) or Original for the batch. Browser creates PREVIEW (1920px/85%) and THUMBNAIL (320px/75%) plus the retained download file, without enlargement.
+   Optimised JPEG gets MASTER (4000px/90%); Original JPEG keeps exact bytes as ORIGINAL. RAW always yields a JPEG MASTER, retained without recompression within 4000px or resized at 90% above that.
 2. Server validates destination ownership and issues signed upload URLs for
    server-chosen keys. Root destinations are valid; no folder is required.
-3. Browser uploads derivatives plus untouched original JPEG for JPEG input only,
-   directly to private R2. RAW input uploads derivatives only.
+3. Browser uploads PREVIEW, THUMBNAIL and the chosen MASTER or ORIGINAL directly to private R2. RAW sensor files are never uploaded.
 4. Server verifies objects before finalising records. Define retries, abandoned
    uploads and object cleanup before implementing persistence.
 
-JPEG downloads use ORIGINAL; RAW downloads use PREVIEW with quality clearly stated.
-Image Lab's PNG/WebP/HEIC support remains local; retaining originals is JPEG-only.
+Downloads use the retained MASTER or ORIGINAL; clients cannot choose or recover an unstored original. RAW downloads are JPEG masters, not the 1920px preview.
+Image Lab supports local PNG/WebP/HEIC too; they produce JPEG masters in either batch mode.
+RAW previews inherit missing container orientation through an EXIF metadata copy, preserving compressed JPEG pixels. Otherwise small embedded JPEG bytes are unchanged. JPEG Original mode always uses the original File, never a canvas export.
 Quick Look, justified grids, folder-scoped culling/review and delivery follow the
 brief. Review auto-advance and large ZIP strategy before implementing them.
 Do not stream multi-GB archives through a Next.js function by default.
@@ -105,7 +107,5 @@ with photos and cascading its empty folders. Permanent photo deletion must later
 remove R2 objects as well as records; swipe rejection never deletes.
 
 Historical migrations are immutable. New migrations add guarded deletion and
-17 December model changes, preserving IDs and locations. See [database setup](../supabase/README.md).
-They are validated on disposable PostgreSQL, not applied to hosted Supabase by
-this implementation. Auth and initial three migrations were previously tested
-by the user; confirm remote migration history before applying pending files.
+17 December model changes and 18 December upload-quality support, preserving IDs and locations. See [database setup](../supabase/README.md).
+The first five migrations were confirmed in hosted migration history. The 18 December MASTER/quality migration is validated locally only; inspect remote history and apply it separately.

@@ -2,14 +2,14 @@
 
 Mobile-first photo proofing for photographers and clients.
 
-The current product source of truth is [the 17 December product brief](docs/product-brief.md),
+The current product source of truth is [the 18 December master product brief](docs/product-brief.md),
 with its original DOCX saved in `docs/source/`. It supersedes earlier product notes.
 
 ## Stack
 
 - Next.js, React and TypeScript for the UI and backend Route Handlers.
 - Supabase PostgreSQL for application data and Supabase Auth for photographers.
-- Private Cloudflare R2 for previews, thumbnails and unchanged JPEG originals (planned).
+- Private Cloudflare R2 for previews, thumbnails and one retained MASTER or ORIGINAL per photo (planned).
 - Vercel for the single Next.js deployment, in one GitHub repository.
 
 ## Local development
@@ -39,6 +39,7 @@ Run from `frontend/`:
 npm run lint
 npm run typecheck
 npm run test:auth
+npm run test:image-lab
 npm run build
 npm start
 ```
@@ -64,10 +65,12 @@ exports remain planned. See [image lab testing](docs/image-lab.md) for prototype
 settings and the device test checklist.
 Google Drive integration and StorageConnection are outside the MVP.
 
-The upload design retains original JPEGs unchanged for full-quality downloads,
-plus PREVIEW and THUMBNAIL derivatives. RAW files stay local: extract their
-embedded JPEG and upload only processed copies. Uploading is not implemented yet.
-Projects act as root folders: photos can live directly there or in nested folders.
-There is no Gallery entity or folder type. See [folder management](docs/folders.md)
-for the UI, access rules and pending migrations. The new migrations are tested
-locally; this implementation has not applied them to hosted Supabase.
+The photographer chooses Optimised (default) or Original per batch. Optimised
+JPEGs and RAW inputs retain a JPEG MASTER up to 4000px; JPEG Original mode retains
+exact input bytes. Every photo also gets PREVIEW and THUMBNAIL. Clients download
+whichever file was retained. RAW sensor files never leave the browser.
+
+Image Lab now tests this locally with up to five files per batch. R2 uploads are
+not implemented. Projects act as root folders with photos and nested folders;
+see [folder management](docs/folders.md). First five migrations were confirmed
+in hosted history; the new MASTER/quality migration is local and pending application.
