@@ -1,6 +1,6 @@
 # Projects as root folders
 
-Follow the [17 December brief](product-brief.md). There is no Gallery entity or
+Follow the [18 December master brief](product-brief.md). There is no Gallery entity or
 folder type. A project can contain photos directly and any number of nested
 folders; each folder can contain photos and more folders.
 
@@ -62,3 +62,19 @@ writes, guarded deletion, errors and auth refresh. SQL tests exercise real RLS,
 cycle/foreign-key constraints, JPEG-original restrictions, hidden photos, session
 isolation, current share boundaries after moves and concurrent folder edits.
 Hosted Supabase and actual R2 integration still need live validation.
+
+The latest master brief adds `20261218000100_upload_quality_and_master.sql`.
+The first five migrations were confirmed in hosted history; this new one is
+local only. See [Image Lab](image-lab.md) for per-batch quality and the three
+retained files. Folder APIs and project ownership rules are unchanged.
+
+## Upload photo control
+
+Project roots and folder pages now have an **Upload photo** button. It opens a
+native dialog showing the current destination, a single-file picker and
+Optimised/Original quality. **Prepare photo** uses the existing browser processor
+and displays a preview and the three retained file sizes. Quality changes clear
+the previous preparation; Close/Escape resets the dialog and releases its URL.
+Errors are shown in the dialog. This step prepares locally only; it does not
+upload to R2 or save records. Server signing, verification and persistence are
+still the next jointly reviewed step.

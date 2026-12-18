@@ -682,3 +682,13 @@ footer {
 .lab-picker .lab-quality label { display: inline-flex; align-items: center; gap: 8px; margin: 6px 24px 6px 0; }
 .lab-picker .lab-quality input { width: auto; margin: 0; accent-color: #c7f59a; }
 @media (min-width: 1100px) { .lab-results { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+
+.location-create-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.photo-upload-quality label { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.photo-upload-quality input { width: auto; margin: 0; accent-color: #c7f59a; }
+.photo-upload-dialog .auth-form > p { margin: 0; }
+.photo-upload-status { min-height: 1.5em; }
+.photo-upload-result { min-width: 0; overflow-wrap: anywhere; border: 1px solid #52634f; padding: 12px; border-radius: 8px; }
+.photo-upload-result img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: contain; }
+.photo-upload-result p { margin-top: 12px; }

@@ -5,6 +5,7 @@ import {
   CreateCollectionButton,
   DeleteCollectionButton,
 } from "@/components/collection-controls";
+import { UploadPhotoButton } from "@/components/upload-photo-button";
 import { EditFolderButton } from "@/components/edit-folder-button";
 import { createServerSupabase } from "@/server/supabase/server";
 import { getProject } from "@/server/projects";
@@ -85,11 +86,18 @@ export async function ProjectLocation({
           <p className="intro project-description">{project.description}</p>
         )}
         <div className="collection-toolbar">
-          <CreateCollectionButton
-            kind="folder"
-            projectId={projectId}
-            parentFolderId={folder?.id ?? null}
-          />
+          <div className="location-create-actions">
+            <UploadPhotoButton
+              projectId={projectId}
+              folderId={folder?.id ?? null}
+              destinationName={folder?.name ?? project.name}
+            />
+            <CreateCollectionButton
+              kind="folder"
+              projectId={projectId}
+              parentFolderId={folder?.id ?? null}
+            />
+          </div>
           <div className="card-actions">
             {folder && (
               <>
