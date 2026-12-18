@@ -10,10 +10,11 @@ export default function ImageLabPage() {
       <SiteHeader />
       <main id="main" className="page workspace image-lab">
         <p className="eyebrow">LOCAL PHOTO TEST</p>
-        <h1>One photo. Two lighter copies.</h1>
+        <h1>Choose the quality. Compare the files.</h1>
         <p className="intro">
-          Choose a photo to generate a preview and thumbnail on your device.
-          Nothing is uploaded or saved to your account.
+          Test a photo batch and its retained download file, preview and
+          thumbnail on your device. Nothing is uploaded or saved to your
+          account.
         </p>
         <ImageLab />
       </main>

@@ -676,3 +676,9 @@ footer {
 .move-folders button, .breadcrumbs button { text-align: left; background: #101413; color: #c7f59a; border: 1px solid #52634f; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .move-folders button { width: 100%; }
 .collection-toolbar .card-actions { margin-top: 0; }
+
+.lab-quality { border: 1px solid #52634f; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.lab-quality legend { padding: 0 6px; font-weight: 600; }
+.lab-picker .lab-quality label { display: inline-flex; align-items: center; gap: 8px; margin: 6px 24px 6px 0; }
+.lab-picker .lab-quality input { width: auto; margin: 0; accent-color: #c7f59a; }
+@media (min-width: 1100px) { .lab-results { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
