@@ -22,9 +22,12 @@ insert into public.folders(id,project_id,parent_folder_id,name) values
 insert into public.photos(id,project_id,folder_id,input_format,original_filename) values
 ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',null,'JPEG','Root.jpg'),
 ('30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','RAW','Nested.ARW');
+update public.photos set upload_quality='ORIGINAL' where original_filename='Root.jpg';
 insert into public.media_assets(photo_id,asset_type,storage_path,mime_type,width,height,file_size)
 select p.id, a, p.id::text || '/' || a::text, 'image/jpeg', 320, 200, 1000
 from public.photos p cross join unnest(array['PREVIEW','THUMBNAIL']::public.asset_type[]) a;
+insert into public.media_assets(photo_id,asset_type,storage_path,mime_type,width,height,file_size)
+values('30000000-0000-0000-0000-000000000002','MASTER','raw/master.jpg','image/jpeg',4000,2500,1000000);
 insert into public.media_assets(photo_id,asset_type,storage_path,mime_type,width,height,file_size)
 values('30000000-0000-0000-0000-000000000001','ORIGINAL','root/original.jpg','image/jpeg',6000,4000,5000000);
 select pg_temp.expect_error($q$insert into public.media_assets(photo_id,asset_type,storage_path,mime_type,width,height,file_size)

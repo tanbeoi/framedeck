@@ -25,9 +25,10 @@ insert into public.photos(id, project_id, folder_id, original_filename) values
 ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'nested.RAF'),
 ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', null, 'incomplete.jpg');
 reset role;
+update public.photos set input_format = case when original_filename = 'incomplete.jpg' then 'JPEG'::public.input_format else 'RAW'::public.input_format end;
 insert into public.media_assets(photo_id, asset_type, storage_path, mime_type, width, height, file_size)
 select p.id, a, p.id::text || '/' || a::text || '.jpg', 'image/jpeg', 320, 200, 1000
-from public.photos p cross join unnest(array['PREVIEW','THUMBNAIL']::public.asset_type[]) a where p.original_filename <> 'incomplete.jpg';
+from public.photos p cross join unnest(array['MASTER','PREVIEW','THUMBNAIL']::public.asset_type[]) a where p.original_filename <> 'incomplete.jpg';
 set local role authenticated;
 insert into public.share_links(id, project_id, folder_id, scope, token_hash) values
 ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'FOLDER', repeat('1',64));
