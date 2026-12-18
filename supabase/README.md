@@ -1,13 +1,12 @@
 # FrameDeck database
 
-The [17 December brief](../docs/product-brief.md) defines projects as root folders,
-nested folders, root/folder photos, JPEG-only retained originals and isolated
-reviewer choices. Five migrations implement the current database model.
+The [18 December master brief](../docs/product-brief.md) defines projects as root folders,
+nested folders, root/folder photos, per-batch upload quality and isolated reviewer
+choices. Six migrations implement the current local database model.
 
-The user previously ran the initial three migrations in hosted Supabase. The two
-17 December migrations are validated locally and have **not been pushed by this
-implementation**. Confirm hosted history rather than assuming a SQL Editor run
-was recorded by the CLI.
+The first five migrations were confirmed in the linked Supabase project's remote
+migration history. `20261218000100_upload_quality_and_master.sql` is new, locally
+tested and **not applied to hosted Supabase by this implementation**.
 
 ## Apply pending migrations
 
@@ -18,18 +17,15 @@ npx supabase@latest db push --remote --dry-run
 npx supabase@latest db push --remote
 ```
 
-Review dry-run output before pushing. The new files are:
+Review dry-run output before pushing. Only the new
+`20261218000100_upload_quality_and_master.sql` should be pending. It adds MASTER,
+photos.upload_quality, a unique download-asset index, quality/size guards and
+ready-photo checks. Existing originals, keys, asset metadata and photo IDs remain.
 
-- `20261217000100_guarded_project_deletion.sql`: owner-verified project deletion
-  refuses projects with photos; unguarded authenticated DELETE is revoked.
-- `20261217000200_project_root_product_model.sql`: input format, hidden visibility,
-  optional ORIGINAL (JPEG only), new reviewer states and immediate-location RPCs.
-
-If either was already applied, do not run it again. If the initial three appear
-pending despite having been run in SQL Editor, reconcile migration history first
-using the procedure already used for this project. Never blindly rerun them.
-SQL Editor is an alternative: run each complete unapplied file once, in order.
-Each file is transactional. Never edit a migration already applied anywhere.
+If an earlier file appears pending despite being applied, reconcile history
+first. Never rerun an applied migration. SQL Editor is an alternative: run the
+complete new file once. All schema changes are new migrations, never edits to
+applied files. Each file is transactional.
 
 No publishable key can run SQL migrations. Database passwords, service keys and
 CLI credentials belong outside tracked files and NEXT_PUBLIC_ variables.
@@ -37,16 +33,30 @@ CLI credentials belong outside tracked files and NEXT_PUBLIC_ variables.
 ## Model and permissions
 
 Eight tables: profiles, projects, folders, photos, media_assets, share_links,
-reviewers, selections. Enums: share_scope, asset_type, input_format, selection_status.
+reviewers, selections. Enums: share_scope, asset_type, input_format, upload_quality, selection_status.
 
 - Profile.id references Auth user ID; signup creates the profile.
 - Folder.parent_folder_id and Photo.folder_id nullable = project root. Composite
   foreign keys enforce project membership; locks and triggers prevent move cycles.
 - Original dimensions can be unknown. input_format stays null for historical
   records; the migration does not infer it from potentially misleading filenames.
-- PREVIEW and THUMBNAIL make a ready photo. ORIGINAL is optional and allowed only
-  for JPEG input and image/jpeg MIME. RAW originals cannot be registered. Actual
-  JPEG byte preservation and uploaded-object verification belong in future upload code.
+- Photographer selects Optimised (default) or Original for the upload batch.
+  photos.upload_quality records the effective per-photo choice. Only JPEG can use
+  ORIGINAL; RAW/PNG/WebP/HEIC use OPTIMISED. Clients never select download quality.
+- Ready photos require PREVIEW, THUMBNAIL and one matching MASTER or ORIGINAL.
+  MASTER is JPEG with long edge <=4000px; preview <=1920px, thumbnail <=320px.
+  ORIGINAL is JPEG only; unchanged input bytes are ensured in browser processing
+  and must be verified in the later upload flow. R2 verification is still future work.
+- A partial unique index prevents both downloadable types even across concurrent
+  transactions. Incomplete uploads may temporarily lack the downloadable asset.
+  Readiness applies to reviewer listing and selection saving.
+- Historical ORIGINAL assets backfill Original quality without changing assets.
+  Preview-only historical rows keep null quality and remain incomplete. They need
+  an actual master uploaded/reprocessed; a 1920px preview is never relabelled MASTER.
+  New rows default to Optimised; a supplied null is rejected. Download asset writes
+  require a known input format. Quality changes must match any retained asset.
+- New dimension constraints are NOT VALID to preserve older metadata untouched;
+  they enforce new writes. Readiness excludes oversized legacy derivatives too.
 - is_hidden_from_clients defaults false. Owners retain hidden photos; reviewers
   cannot list their assets or save choices. Reviewer rejection never hides globally.
 - Current statuses: UNREVIEWED, SELECTED, REJECTED. Existing REJECT becomes REJECTED;
@@ -75,8 +85,9 @@ Only service_role can call these functions; no service key goes to a browser.
   immediate child navigation items, never a flattened tree.
 - `get_reviewer_photos(p_session_token,p_folder_id default null)` lists immediate
   visible ready photos, asset keys and only this reviewer's state/comments.
-  Missing choice is represented as UNREVIEWED. A third ORIGINAL asset does not
-  prevent readiness. Omitted location opens the shared folder or project root.
+  Missing choice is represented as UNREVIEWED. Exactly one matching downloadable
+  MASTER/ORIGINAL is required alongside both browsing assets. Omitted location
+  opens the shared folder or project root.
 - `set_reviewer_selection(p_session_token,p_photo_id,p_status,p_comment)` derives
   the reviewer from the session and upserts their single current choice.
 
@@ -100,9 +111,11 @@ psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261205000200_access_policies
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261205000300_reviewer_access.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000100_guarded_project_deletion.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000200_project_root_product_model.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000100_upload_quality_and_master.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/access.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/collection_deletion.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/product_model.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_assets.sql
 python3 supabase/tests/concurrency.py
 python3 scripts/generate-db-types.py
 ```
@@ -113,7 +126,11 @@ They cover ownership/RLS, cycles and concurrent moves, cross-project constraints
 ready assets, session isolation, moved scope, expiry/revocation, hidden photos,
 JPEG/RAW originals, default state and guarded deletion races. Test the legacy
 upgrade separately using migration_upgrade.sql, starting with only migrations
-through guarded_project_deletion applied to a disposable database.
+through guarded_project_deletion applied to a disposable database. Test the new
+MASTER upgrade with master_migration_upgrade.sql on a separate disposable database
+with the first five migrations only; that test applies migration six itself.
+It checks that an existing ORIGINAL retains its metadata/key and preview-only
+history stays incomplete. No R2 objects are rewritten or deleted by any migration.
 
 `frontend/src/types/database.ts` is generated from catalog metadata;
 `domain.ts` aliases its rows/enums. Regenerate after schema changes. RPC output

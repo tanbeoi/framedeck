@@ -79,6 +79,7 @@ export type Database = { public: { Tables: {
       created_at: string;
       input_format: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients: boolean;
+      upload_quality: Database["public"]["Enums"]["upload_quality"] | null;
     };
     Insert: {
       id?: string;
@@ -91,6 +92,7 @@ export type Database = { public: { Tables: {
       created_at?: string;
       input_format?: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients?: boolean;
+      upload_quality?: Database["public"]["Enums"]["upload_quality"] | null;
     };
     Update: {
       id?: string;
@@ -103,6 +105,7 @@ export type Database = { public: { Tables: {
       created_at?: string;
       input_format?: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients?: boolean;
+      upload_quality?: Database["public"]["Enums"]["upload_quality"] | null;
     };
     Relationships: [{"columns": ["folder_id", "project_id"], "isOneToOne": false, "foreignKeyName": "photos_folder_id_project_id_fkey", "referencedColumns": ["id", "project_id"], "referencedRelation": "folders"}, {"columns": ["project_id"], "isOneToOne": false, "foreignKeyName": "photos_project_id_fkey", "referencedColumns": ["id"], "referencedRelation": "projects"}];
   };
@@ -270,8 +273,9 @@ export type Database = { public: { Tables: {
     p_comment?: string | null;
   }; Returns: Database["public"]["Tables"]["selections"]["Row"] };
 }; Enums: {
-  asset_type: "PREVIEW" | "THUMBNAIL" | "ORIGINAL";
+  asset_type: "MASTER" | "PREVIEW" | "THUMBNAIL" | "ORIGINAL";
   share_scope: "PROJECT" | "FOLDER";
   input_format: "JPEG" | "RAW" | "PNG" | "WEBP" | "HEIC";
+  upload_quality: "OPTIMISED" | "ORIGINAL";
   selection_status: "UNREVIEWED" | "SELECTED" | "REJECTED";
 }; CompositeTypes: { [_ in never]: never }; }; };

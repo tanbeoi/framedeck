@@ -1,4 +1,4 @@
-%% Current 17 December product model. Physical SQL columns use snake_case.
+%% Current 18 December master product model. Physical SQL columns use snake_case.
 classDiagram
     direction LR
 
@@ -35,6 +35,7 @@ classDiagram
         +UUID projectId
         +UUID folderId
         +InputFormat inputFormat
+        +UploadQuality uploadQuality
         +boolean isHiddenFromClients
         +string originalFilename
         +int originalWidth
@@ -88,8 +89,14 @@ classDiagram
     }
     class AssetType {
         <<enumeration>>
+        MASTER
         PREVIEW
         THUMBNAIL
+        ORIGINAL
+    }
+    class UploadQuality {
+        <<enumeration>>
+        OPTIMISED
         ORIGINAL
     }
     class InputFormat {
@@ -123,11 +130,12 @@ classDiagram
     MediaAsset ..> AssetType
     Selection ..> SelectionStatus
     Photo ..> InputFormat
+    Photo ..> UploadQuality
 
     note for Profile "id is also the foreign key to auth.users.id"
     note for Folder "parentFolderId nullable = project root. Parent must be in same project. No cycles."
-    note for Photo "folderId nullable = project root. Folder must be in same project. Original dimensions nullable when unknown, especially with RAW previews. Hidden photos are owner-visible only. inputFormat nullable for historical records."
-    note for MediaAsset "Private R2 object key, never an expiring signed URL. UNIQUE(photoId, assetType). Ready requires PREVIEW and THUMBNAIL. ORIGINAL is optional, JPEG only; never RAW."
+    note for Photo "folderId nullable = project root. Folder must be in same project. Original dimensions nullable when unknown, especially with RAW previews. Hidden photos are owner-visible only. inputFormat/uploadQuality nullable for unresolved historical records. Quality decided at upload, never at client download."
+    note for MediaAsset "Private R2 object key, never an expiring signed URL. UNIQUE(photoId, assetType). Ready requires PREVIEW, THUMBNAIL and exactly one matching MASTER or ORIGINAL. MASTER up to 4000px; ORIGINAL JPEG only, exact bytes."
     note for ShareLink "PROJECT: folderId null. FOLDER: folderId required and in same project; includes descendants. expiresAt and revokedAt nullable. Store hash only."
     note for Reviewer "One reviewer record per share-link session. Name is not a credential. Raw session token stays in a private cookie."
     note for Selection "UNIQUE(reviewerId, photoId). Validate current session, share-link validity and photo scope on every write. comment optional."
