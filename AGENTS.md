@@ -2,12 +2,14 @@
 
 ## Product source of truth
 
-- Follow docs/product-brief.md and docs/source/FrameDeck_Project_Brief_2026-12-17.docx over older product notes.
+- Follow docs/product-brief.md and docs/source/FrameDeck_Project_Master_Brief_2026-12-18.docx over older product notes.
 - Project is the root folder: allow photos at root and arbitrary nested folders. There is no Gallery entity or folder type.
 - Views, filters, swipes and bulk actions affect immediate photos in the opened location only. Sharing can include descendants, but navigation must not flatten them.
-- Original JPEG retention, optional ORIGINAL assets (JPEG only), photographer hiding/culling and reviewer UNREVIEWED/SELECTED/REJECTED are required in their respective future features.
+- Photographer chooses Optimised (default) or Original per upload batch. Only JPEG honours Original; RAW/PNG/WebP/HEIC resolve to Optimised. Clients download the retained file and cannot change quality.
+- Require PREVIEW, THUMBNAIL and exactly one downloadable MASTER (4000px/90%) or ORIGINAL (JPEG, exact input bytes). Never store RAW originals.
+- Photographer hiding/culling and reviewer UNREVIEWED/SELECTED/REJECTED remain required.
 - Old KEEP/MUST_HAVE enums and the no-originals policy are legacy; do not build new features around them.
-- Current scope is projects and nested folder management (create, rename, move, delete). Uploads, culling, gestures and ZIP implementation are not part of this step.
+- Current approved step is local Image Lab batch-quality/MASTER processing, schema alignment and documentation. R2 uploads, culling, gestures and ZIP implementation remain separate steps to build together.
 
 ## Architecture
 
@@ -15,8 +17,7 @@
 - Use Next.js Route Handlers in `src/app/api/` and small shared server-only
   functions in `src/server/` when needed. Do not recreate NestJS-style complexity.
 - Supabase PostgreSQL stores data; Supabase Auth authenticates photographers.
-- Use private Cloudflare R2 for browser-generated previews/thumbnails and retained original JPEGs when uploading is implemented.
-  Retain unchanged original JPEGs when uploads are implemented; never upload or retain original RAW files.
+- Use private Cloudflare R2 for browser-generated MASTER/PREVIEW/THUMBNAIL or retained ORIGINAL JPEGs according to effective upload quality. Never upload original RAW files.
 - One repository, one Next.js deployment on Vercel; no separate backend server.
 - Google Drive and StorageConnection are deferred beyond the MVP.
 
@@ -52,7 +53,9 @@ npm run build. Follow frontend/AGENTS.md for version-specific Next.js guidance.
 
 - Use supabase/migrations for schema and policy changes; never edit an applied migration.
 - Projects contain root photos and optional nested folders. Parent folders, photo locations and share targets must belong to the same project; prevent cycles and cross-project moves.
-- Required PREVIEW/THUMBNAIL assets and optional ORIGINAL for JPEG inputs only. RAW originals are forbidden.
+- Ready photos require PREVIEW/THUMBNAIL plus one MASTER or ORIGINAL matching photos.upload_quality. Incomplete uploads may temporarily lack assets; never allow both download types.
+- Preserve existing original objects and metadata. Historical preview-only photos remain incomplete; never relabel a preview as MASTER. Use only new migrations.
+- RAW JPEG masters within 4000px avoid recompression; copy inherited orientation into EXIF if absent, preserving compressed pixels. Original JPEG mode always preserves every input byte.
 - Reviewer states are UNREVIEWED, SELECTED and REJECTED. Photographer hiding is separate from reviewer rejection.
 - Revalidate current folder ancestry, share validity and hidden-photo state before issuing any client asset URLs or accepting selections.
 - Preserve records and IDs in migrations; historical selection values are archived privately when consolidated.
