@@ -22,6 +22,7 @@ export const PHOTO_SETTINGS = {
   maxBytes: 40 * 1024 * 1024,
   maxRawBytes: 150 * 1024 * 1024,
   maxPixels: 50_000_000,
+  master: { maxEdge: 4000, quality: 0.9 },
   preview: { maxEdge: 1920, quality: 0.85 },
   thumbnail: { maxEdge: 320, quality: 0.75 },
 } as const;
@@ -32,7 +33,17 @@ export interface ProcessedAsset {
   height: number;
 }
 
+export type UploadQuality = "OPTIMISED" | "ORIGINAL";
+export type InputFormat = "JPEG" | "RAW" | "PNG" | "WEBP" | "HEIC";
+
 export interface ProcessedPhoto {
+  inputFormat: InputFormat;
+  requestedQuality: UploadQuality;
+  uploadQuality: UploadQuality;
+  downloadable: ProcessedAsset & {
+    assetType: "MASTER" | "ORIGINAL";
+    filename: string;
+  };
   source: Blob;
   sourceLabel: string;
   note: string;
@@ -47,6 +58,7 @@ export interface ProcessedPhoto {
 export async function processPhoto(
   file: File,
   onStage: (stage: string) => void,
+  requestedQuality: UploadQuality = "OPTIMISED",
 ): Promise<ProcessedPhoto> {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   const raw = RAW_EXTENSIONS.includes(extension);
@@ -74,11 +86,38 @@ export async function processPhoto(
     );
   }
 
+  if (!["OPTIMISED", "ORIGINAL"].includes(requestedQuality))
+    throw new Error("Choose Optimised or Original quality.");
+  // Inspect bytes rather than trusting the extension when retaining a JPEG original.
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const jpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every(
+    (value, i) => header[i] === value,
+  );
+  const webp =
+    String.fromCharCode(...header.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...header.slice(8, 12)) === "WEBP";
+  if (!raw && !heic && !jpeg && !png && !webp)
+    throw new Error(
+      "This file is not a readable JPEG, PNG or WebP. Check its format or export a JPEG.",
+    );
+  const inputFormat: InputFormat = raw
+    ? "RAW"
+    : heic
+      ? "HEIC"
+      : jpeg
+        ? "JPEG"
+        : png
+          ? "PNG"
+          : "WEBP";
+  const uploadQuality: UploadQuality =
+    inputFormat === "JPEG" ? requestedQuality : "OPTIMISED";
   const started = performance.now();
   let source: Blob = file;
   let sourceLabel = "Original · local only";
   let note = "";
   let containerOrientation = 1;
+  let rawJpeg = false;
   if (raw) {
     onStage("Extracting embedded RAW preview…");
     const { extractThumbnail } = await import("extract-raw-preview");
@@ -109,11 +148,22 @@ export async function processPhoto(
     source = new Blob([Uint8Array.from(extracted.data)], {
       type: extracted.mimeType,
     });
+    rawJpeg = source.type === "image/jpeg";
+    if (!rawJpeg && extracted.orientationSource === "container")
+      containerOrientation = extracted.orientation ?? 1;
     sourceLabel = "Embedded RAW preview";
     note =
       "Extracted camera preview, not a full RAW conversion or your edited photo. Dimensions below describe the embedded preview, not the RAW sensor image.";
-    if (extracted.orientationSource === "container")
-      containerOrientation = extracted.orientation ?? 1;
+    if (
+      source.type === "image/jpeg" &&
+      extracted.orientationSource === "container" &&
+      (extracted.orientation ?? 1) !== 1
+    ) {
+      // Copy only orientation metadata, leaving the embedded JPEG's compressed pixels intact.
+      source = await withJpegOrientation(source, extracted.orientation!);
+      note +=
+        " Orientation was copied from the RAW container without recompressing the JPEG.";
+    }
   }
 
   onStage(heic ? "Decoding HEIC/HEIF locally…" : "Reading photo…");
@@ -156,7 +206,7 @@ export async function processPhoto(
       const upright = await orientBitmap(bitmap, containerOrientation);
       bitmap.close();
       bitmap = upright;
-      // Normalise the comparison source too, so all three cards agree.
+      // Non-JPEG embedded previews cannot carry a JPEG EXIF marker.
       source = (
         await resize(bitmap, {
           maxEdge: Math.max(bitmap.width, bitmap.height),
@@ -164,6 +214,27 @@ export async function processPhoto(
         })
       ).blob;
     }
+    onStage(
+      uploadQuality === "ORIGINAL"
+        ? "Retaining original JPEG…"
+        : "Preparing download master…",
+    );
+    const retained =
+      uploadQuality === "ORIGINAL"
+        ? { blob: file, width: bitmap.width, height: bitmap.height }
+        : rawJpeg &&
+            Math.max(bitmap.width, bitmap.height) <=
+              PHOTO_SETTINGS.master.maxEdge
+          ? { blob: source, width: bitmap.width, height: bitmap.height }
+          : await resize(bitmap, PHOTO_SETTINGS.master);
+    const downloadable: ProcessedPhoto["downloadable"] = {
+      ...retained,
+      assetType: uploadQuality === "ORIGINAL" ? "ORIGINAL" : "MASTER",
+      filename:
+        uploadQuality === "ORIGINAL"
+          ? file.name
+          : `${file.name.replace(/\.[^.]+$/, "")}.jpg`,
+    };
     onStage("Generating preview…");
     const preview = await resize(bitmap, PHOTO_SETTINGS.preview);
     onStage("Generating thumbnail…");
@@ -178,6 +249,10 @@ export async function processPhoto(
       ).blob;
     }
     return {
+      inputFormat,
+      requestedQuality,
+      uploadQuality,
+      downloadable,
       source,
       sourceLabel,
       note,
@@ -239,15 +314,68 @@ async function resize(
   }
 }
 
-/** Apply orientation inherited from a RAW container, absent from preview EXIF. */
+/** Add inherited orientation without decoding/re-encoding the embedded JPEG pixels.
+ * Existing EXIF wins in the extractor; this path runs only when it had no orientation.
+ * JPEG Original mode never calls this function and always retains the exact File.
+ */
+async function withJpegOrientation(
+  blob: Blob,
+  orientation: number,
+): Promise<Blob> {
+  if (!Number.isInteger(orientation) || orientation < 1 || orientation > 8)
+    throw new Error("The RAW file has invalid orientation metadata.");
+  const exif = new Uint8Array([
+    0xff,
+    0xe1,
+    0,
+    34,
+    69,
+    120,
+    105,
+    102,
+    0,
+    0,
+    73,
+    73,
+    42,
+    0,
+    8,
+    0,
+    0,
+    0,
+    1,
+    0,
+    18,
+    1,
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    orientation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ]);
+  return new Blob([blob.slice(0, 2), exif, blob.slice(2)], {
+    type: "image/jpeg",
+  });
+}
+
+/** Orient non-JPEG embedded previews before generating their JPEG assets. */
 async function orientBitmap(
   bitmap: ImageBitmap,
   orientation: number,
 ): Promise<ImageBitmap> {
-  const swapped = orientation >= 5 && orientation <= 8;
   const canvas = document.createElement("canvas");
   const w = bitmap.width,
     h = bitmap.height;
+  const swapped = orientation >= 5 && orientation <= 8;
   canvas.width = swapped ? h : w;
   canvas.height = swapped ? w : h;
   try {
