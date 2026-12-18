@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test:auth": "node scripts/test-auth.mjs",
-    "test:auth:dev": "node scripts/test-auth.mjs --dev"
+    "test:auth:dev": "node scripts/test-auth.mjs --dev",
+    "test:image-lab": "node scripts/test-image-lab.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

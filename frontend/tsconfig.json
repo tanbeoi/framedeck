@@ -38,6 +38,7 @@
   ],
   "exclude": [
     "node_modules",
-    ".next-auth-test"
+    ".next-auth-test",
+    ".next-image-test"
   ]
 }

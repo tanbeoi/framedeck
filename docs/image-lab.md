@@ -1,101 +1,97 @@
-# Local image lab
+# Local Image Lab — master brief
 
 Run `npm run dev` from `frontend/`, then open http://localhost:3000/image-lab.
-Choose one photo to compare its local source, preview and thumbnail. For RAW,
-the source card shows the extracted camera preview. For HEIC, it shows the
-locally decoded image. The selected file size is listed separately. Results
-show dimensions, file sizes and processing time (decode and encoding only).
-Download links save the generated JPEGs locally.
+Choose one batch quality, then up to five photos for this local experiment.
+Processing runs sequentially and shows per-file progress and errors. Successful
+files remain available when another file fails. This five-file test limit is
+not a final production upload limit.
 
-No image is uploaded or stored in a database or browser storage. Blob URLs are
-released on replacement, clearing and unmount. Processing bitmaps and canvas
-backing stores are released after use. The original is temporarily displayed
-from the local file and never persisted by the app.
+Nothing is uploaded, saved in PostgreSQL or persisted in browser storage.
+The source comparison is local only. Clear, replacement, cancellation and
+unmount release blob URLs; cancellation discards an in-flight result and stops
+remaining files. Decoders/encoders may finish their current operation first.
+Bitmaps and canvas backing stores are released after use.
 
-## Experimental settings
+## Photographer upload choice
 
-- Standard inputs: JPEG, PNG, WebP and HEIC/HEIF (`.heic`, `.heif`, `.hif`), at most 40 MiB.
-- Experimental embedded previews: Sony ARW, Fujifilm RAF, Canon CR2/CR3,
-  Nikon NEF, Adobe DNG, Olympus ORF, Panasonic RW2 and Pentax PEF. Also tries
-  TIFF and Photoshop PSD/PSB containers. Input cap: 150 MiB.
-- Decoded sources and embedded previews: at most 50 megapixels.
-- Select the largest decodable embedded preview up to 40 MiB. Reject files
-  without one and ask for a JPEG export; never fall back to uploading originals.
-- Preview: longest edge at most 1,920 pixels, JPEG quality 0.85.
-- Thumbnail: longest edge at most 320 pixels, JPEG quality 0.75.
-- Preserve aspect ratio; never enlarge small sources.
-- Apply EXIF orientation during decoding; dimensions describe the oriented image.
-- Transparency becomes white; animated inputs produce a still frame.
-- RAW extraction copies an existing camera preview, not a full sensor conversion.
-  Its resolution and appearance may differ from the RAW or edited image. Small
-  previews show a quality notice. Camera support varies within each extension.
-- HEIC attempts native browser decoding first, then lazy-loads `heic-to/csp`,
-  which performs local decoding in a worker. It uses one still image, not a
-  sequence or Live Photo. HDR/colour and metadata preservation are not guaranteed.
-- RAW extraction lazy-loads `extract-raw-preview`. Container orientation is
-  applied if the embedded preview lacks its own EXIF orientation. Rotated
-  comparison sources are re-encoded as JPEG, so their byte sizes can change.
-- HEIC's comparison source is a decoded JPEG; its size differs from the input.
-  Original RAW sensor dimensions are not inferred from preview dimensions.
+| Input / batch choice | Retained download file |
+| --- | --- |
+| JPEG / Optimised (default) | MASTER JPEG, long edge <=4000px, encoder quality 90% |
+| JPEG / Original | ORIGINAL JPEG, exact input bytes and filename |
+| RAW / either choice | JPEG MASTER; embedded JPEG kept without recompression within 4000px, otherwise resized at 90% |
+| PNG/WebP/HEIC / either choice | MASTER JPEG, <=4000px at 90%; original retention is JPEG-only |
 
-The 17 December brief adopts these preview/thumbnail settings; input caps and
-experimental camera support still need real-device validation. Decoding precedes the pixel-limit
-check, so large files may still stress mobile memory. Resizing and RAW extraction run on the
-main thread and can briefly affect responsiveness; HEIC fallback decoding uses
-a worker. Colour and encoding depend
-on the browser. A generated image may exceed a small source's file size.
+Every successful photo also has PREVIEW (<=1920px, 85%) and THUMBNAIL (<=320px,
+75%). Never enlarge smaller sources. Preserve aspect ratio and orientation.
+JPEG quality is an encoder setting, not a promise about byte size. A small JPEG
+can grow after re-encoding. RAW embedded resolution may be below any target.
 
-## Real-device checklist
+The choice is snapshotted for the batch. Each result reports requested mode,
+effective retained asset, dimensions, actual sizes and processing time. Local
+links download each retained file. A future client downloads that stored file;
+clients cannot switch modes or recover an unstored source.
 
-Test real photos on desktop and physical phones, especially iPhone Safari and
-Android Chrome. Record device/browser, source size and dimensions, processing
-time, output sizes and failures. On a phone, localhost refers to the phone;
-use the dev server's Network URL on the same trusted Wi-Fi network.
+Original JPEG mode retains the actual File, never a canvas export or comparison
+copy. Input format is checked using JPEG/PNG/WebP signatures before retaining a
+JPEG original. Existing HEIC native/fallback decoding and RAW extraction remain.
 
-- [ ] Large landscape and portrait photos: sharpness, colour and aspect ratio.
-- [ ] EXIF-rotated camera photo: correct orientation for both copies.
-- [ ] JPEG, transparent PNG and WebP: usable outputs.
-- [ ] Your Sony ARW and Fujifilm RAF files: preview present, correct orientation,
-  colour and sufficient resolution. Test more than one camera generation.
-- [ ] RAW without a usable preview: JPEG-export message and successful retry.
-- [ ] HEIC/HEIF from your phone/camera: orientation, colour and processing time.
-- [ ] Small photo: no enlargement.
-- [ ] Unsupported, corrupt, empty and oversized files: clear errors and successful retry.
-- [ ] Reselect the same file, replace it, clear it and leave the page.
-- [ ] Download the copies and judge full-size quality.
-- [ ] DevTools Network: no image uploads or remote processing requests.
+## RAW orientation and fidelity
 
-## Development verification
+Use the largest usable embedded preview, never full sensor development. A JPEG
+within 4000px retains its bytes if it has usable orientation metadata or needs
+no rotation. If orientation exists only in the RAW container, copy it into a
+minimal JPEG EXIF segment without recompressing pixels. This metadata-only
+exception preserves the compressed image while making local viewing/downloads
+upright. Embedded EXIF takes precedence over conflicting container orientation.
+An extracted PNG preview is encoded into a JPEG master.
 
-Lint, typecheck and production build passed. Headless Chrome checked actual
-canvas processing using generated landscape, portrait and small fixtures:
-4,000 × 3,000 produced 1,920 × 1,440 and 320 × 240 JPEGs. It also checked clear,
-corrupt/unsupported/oversized errors, recovery, and a 390-pixel layout without
-horizontal overflow. Network monitoring found no uploads or remote requests;
-no browser exceptions occurred. A mobile-width screenshot was reviewed.
-Additional browser tests used public Sony ILCE-7S ARW, Fujifilm FinePix S5000
-RAF and libheif HEIC fixtures: all produced visible JPEG outputs. Synthetic TIFF
-fixtures checked all eight container orientation transforms by dimensions and
-pixel positions, plus missing-preview and corrupt RAW/HEIC recovery. These are
-sample-level checks, not certification of all camera variants. Your own camera
-files, Safari and physical-phone performance still require the checklist above.
+No RAW input bytes are part of the returned upload assets. Original sensor
+dimensions are not inferred from embedded-preview dimensions. If extraction
+fails, request an exported JPEG rather than uploading the RAW file.
 
-Fixtures stayed in temporary storage and are not included in the repository:
-[RAW fixture catalog](https://github.com/radenkovic/extract-raw-preview/blob/main/scripts/fixtures.yaml),
-[HEIC sample](https://github.com/strukturag/libheif/blob/master/examples/example.heic).
+## Limits and formats
 
-Dependencies: [extract-raw-preview](https://github.com/radenkovic/extract-raw-preview)
-(MIT), [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0, libheif-based).
-These are bundled locally; no external conversion service is called. Loading
-application code chunks is expected and does not send selected image bytes.
+- JPEG/PNG/WebP/HEIC/HEIF (`.heic`, `.heif`, `.hif`): 40 MiB each.
+- Experimental RAW/container formats: ARW, RAF, CR2/CR3, NEF, DNG, ORF, RW2, PEF,
+  TIFF and PSD/PSB, up to 150 MiB. Camera variants differ; not all files work.
+- Embedded preview cap: 40 MiB; decoded source/preview cap: 50 megapixels.
+- Transparency becomes white; animation/multi-image HEIC yields one still image.
+- Native HEIC first, then lazy `heic-to/csp` worker fallback. HDR, colour and
+  metadata fidelity vary by browser and codec.
 
-API references: [createImageBitmap](https://developer.mozilla.org/en-US/docs/Web/API/Window/createImageBitmap)
-and [canvas.toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob).
+Decoding precedes the pixel-limit check, so large files can stress mobile memory.
+Resizing/RAW extraction may briefly block the main thread. Test physical devices
+before setting real upload batch limits or concurrency.
 
-## Relationship to the current product brief
+## Automated verification
 
-Image Lab remains local and never uploads a file. The future upload flow retains
-the untouched input JPEG separately from these generated images. Do not use a
-rotated/re-encoded comparison source as the retained original. RAW inputs upload
-only PREVIEW/THUMBNAIL; original RAW bytes are never retained. See [the current
-brief](product-brief.md).
+From `frontend/`, run `npm run test:image-lab`. It starts an isolated local app
+and headless Chrome; no account, R2 or image uploads are used. On non-macOS,
+install Chrome and set CHROME_BIN to its executable path. No test dependency is added.
+
+Browser-generated JPEG and embedded-JPEG TIFF fixtures exercise real browser
+canvas processing, SHA-256 byte comparisons, mixed batches and image rendering.
+Checks cover 4000/1920/320 limits, no enlargement, exact Original JPEG bytes,
+unchanged small RAW previews, all eight RAW orientations with quadrant pixels,
+metadata-only orientation updates, per-file failure/recovery, clearing and a
+390px layout without overflow. These are not certification of all camera models.
+
+Existing Sony/Fujifilm and HEIC sample decoding was validated before this update;
+retest your actual files and phone/browser combinations under the new modes.
+
+## Manual acceptance
+
+- [ ] JPEG in both modes: original bytes unchanged only in Original mode; Optimised master <=4000px.
+- [ ] Mixed JPEG + Sony/Fujifilm RAW batch in both modes: RAW always produces a JPEG master.
+- [ ] RAW preview below/above 4000px: no unnecessary recompression, correct sizing and orientation.
+- [ ] EXIF-rotated JPEG and RAW with inherited orientation: all results/downloads upright.
+- [ ] PNG/WebP/HEIC: useful JPEG masters and browsing copies; no non-JPEG ORIGINAL.
+- [ ] Compare real sharpness/colour and actual byte sizes; small previews get a quality notice.
+- [ ] Corrupt/empty/oversized files and missing RAW preview: error per file, remaining files proceed.
+- [ ] Replace batch, cancel, clear, reselect same file and navigate away: no stale results.
+- [ ] Safari and physical phones, slow devices, landscape/portrait, small files and large camera files.
+- [ ] Network panel: no image uploads, external conversion calls or persisted source files.
+
+Dependencies remain extract-raw-preview and heic-to; no external conversion
+service is used. The future upload layer must submit only downloadable, preview
+and thumbnail—not the source comparison. See [master brief](product-brief.md).
