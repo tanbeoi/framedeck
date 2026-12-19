@@ -2,11 +2,9 @@
 
 The [18 December master brief](../docs/product-brief.md) defines projects as root folders,
 nested folders, root/folder photos, per-batch upload quality and isolated reviewer
-choices. Six migrations implement the current local database model.
+choices. Seven migrations implement the current database model and verified-upload persistence.
 
-The first five migrations were confirmed in the linked Supabase project's remote
-migration history. `20261218000100_upload_quality_and_master.sql` is new, locally
-tested and **not applied to hosted Supabase by this implementation**.
+All seven migrations, including `20261218000200_verified_photo_uploads.sql`, are applied to the linked Supabase project as of 18 December 2026. Hosted upload RPC access was checked with the server key and public-key access was denied.
 
 ## Apply pending migrations
 
@@ -17,10 +15,7 @@ npx supabase@latest db push --remote --dry-run
 npx supabase@latest db push --remote
 ```
 
-Review dry-run output before pushing. Only the new
-`20261218000100_upload_quality_and_master.sql` should be pending. It adds MASTER,
-photos.upload_quality, a unique download-asset index, quality/size guards and
-ready-photo checks. Existing originals, keys, asset metadata and photo IDs remain.
+Review dry-run output before pushing. The current linked project has no pending migrations. Future changes must be new files; apply only reviewed pending migrations. The upload-quality and verified-upload migrations preserve existing originals, keys, asset metadata and photo IDs.
 
 If an earlier file appears pending despite being applied, reconcile history
 first. Never rerun an applied migration. SQL Editor is an alternative: run the
@@ -46,7 +41,7 @@ reviewers, selections. Enums: share_scope, asset_type, input_format, upload_qual
 - Ready photos require PREVIEW, THUMBNAIL and one matching MASTER or ORIGINAL.
   MASTER is JPEG with long edge <=4000px; preview <=1920px, thumbnail <=320px.
   ORIGINAL is JPEG only; unchanged input bytes are ensured in browser processing
-  and must be verified in the later upload flow. R2 verification is still future work.
+  and are verified by the server upload flow before new photo records are saved.
 - A partial unique index prevents both downloadable types even across concurrent
   transactions. Incomplete uploads may temporarily lack the downloadable asset.
   Readiness applies to reviewer listing and selection saving.
@@ -112,10 +107,12 @@ psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261205000300_reviewer_access
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000100_guarded_project_deletion.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000200_project_root_product_model.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000100_upload_quality_and_master.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000200_verified_photo_uploads.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/access.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/collection_deletion.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/product_model.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_assets.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/photo_uploads.sql
 python3 supabase/tests/concurrency.py
 python3 scripts/generate-db-types.py
 ```
@@ -136,3 +133,7 @@ history stays incomplete. No R2 objects are rewritten or deleted by any migratio
 `domain.ts` aliases its rows/enums. Regenerate after schema changes. RPC output
 nullability is conservative. Hosted PostgREST/Auth and future R2 flows still
 need integration validation; a local mock or SQL stub is not the hosted stack.
+
+## Verified upload persistence
+
+Migration `20261218000200_verified_photo_uploads.sql` adds private upload reservations and service-only start/get/finish/cancel/cleanup RPCs. Finalisation creates the photo and all three assets in one transaction, rechecks ownership and folder membership, and is idempotent. Server object verification must precede finalisation. No existing photos or object keys are rewritten. See [upload setup](../docs/uploads.md).
