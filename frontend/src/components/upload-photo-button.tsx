@@ -3,6 +3,14 @@
 /* Locally generated blob URLs must be rendered without remote image optimisation. */
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  prepareUploadJob,
+  uploadPhoto,
+  cancelUpload,
+  PhotoUploadError,
+  type PhotoUploadJob,
+} from "@/lib/upload-photo";
 import {
   PHOTO_ACCEPT,
   processPhoto,
@@ -16,6 +24,13 @@ const fileSize = (bytes: number) =>
     ? `${(bytes / 1024).toFixed(1)} KiB`
     : `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 
+type QueueItem = {
+  file: File;
+  status: "Queued" | "Processing" | "Uploading" | "Saved" | "Failed";
+  detail?: string;
+  percent?: number;
+};
+
 export function UploadPhotoButton({
   projectId,
   folderId,
@@ -28,40 +43,125 @@ export function UploadPhotoButton({
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const previewUrl = useRef<string | null>(null);
-  const generation = useRef(0);
   const lock = useRef(false);
   const id = useId();
-  const [file, setFile] = useState<File | null>(null);
+  const router = useRouter();
+  const jobs = useRef(new Map<number, PhotoUploadJob>());
+  const abort = useRef<AbortController | null>(null);
+  const [items, setItems] = useState<QueueItem[]>([]);
   const [quality, setQuality] = useState<UploadQuality>("OPTIMISED");
   const [prepared, setPrepared] = useState<PreparedPhoto | null>(null);
   const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState("");
-  const [error, setError] = useState("");
+  const selectionLabel = `${items.length} photo${items.length === 1 ? "" : "s"}`;
+  const started = items.some((item) => item.status !== "Queued");
+  const saved = items.filter((item) => item.status === "Saved").length;
+  const failed = items.filter((item) => item.status === "Failed").length;
 
-  function discardPreview() {
+  function reset() {
+    abort.current?.abort();
+    for (const job of jobs.current.values()) {
+      void cancelUpload(job)
+        .then((result) => {
+          if (result.ready) router.refresh();
+        })
+        .catch(() => {});
+    }
+    jobs.current.clear();
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
     previewUrl.current = null;
-    setPrepared(null);
-    setError("");
-    setStage("");
-  }
-  function reset() {
-    generation.current++;
     lock.current = false;
-    discardPreview();
+    setPrepared(null);
     setBusy(false);
-    setFile(null);
+    setItems([]);
     setQuality("OPTIMISED");
     form.current?.reset();
   }
-  useEffect(
-    () => () => {
-      generation.current++;
+  useEffect(() => {
+    const pending = jobs.current;
+    return () => {
+      abort.current?.abort();
+      for (const job of pending.values())
+        void cancelUpload(job).catch(() => {});
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
+  async function run(indices: number[]) {
+    if (lock.current || !indices.length) return;
+    lock.current = true;
+    const controller = new AbortController();
+    abort.current = controller;
+    setBusy(true);
+    function update(index: number, change: Partial<QueueItem>) {
+      if (!controller.signal.aborted) {
+        setItems((previous) =>
+          previous.map((item, i) =>
+            i === index ? { ...item, ...change } : item,
+          ),
+        );
+      }
+    }
+    let anySaved = false;
+    try {
+      for (const index of indices) {
+        const { file } = items[index];
+        try {
+          let job = jobs.current.get(index);
+          if (!job) {
+            update(index, {
+              status: "Processing",
+              detail: "",
+              percent: undefined,
+            });
+            const photo = await processPhoto(
+              file,
+              (detail) => update(index, { detail }),
+              quality,
+            );
+            if (controller.signal.aborted) return;
+            if (items.length === 1) {
+              if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+              previewUrl.current = URL.createObjectURL(photo.preview.blob);
+              setPrepared({
+                ...photo,
+                filename: file.name,
+                previewUrl: previewUrl.current,
+              });
+            }
+            update(index, { detail: "Checking photo files…" });
+            job = await prepareUploadJob(projectId, folderId, file.name, photo);
+            if (controller.signal.aborted) return;
+            jobs.current.set(index, job);
+          }
+          await uploadPhoto(job, controller.signal, (detail, percent) =>
+            update(index, { status: "Uploading", detail, percent }),
+          );
+          if (controller.signal.aborted) return;
+          jobs.current.delete(index);
+          update(index, { status: "Saved", detail: "", percent: undefined });
+          anySaved = true;
+        } catch (cause) {
+          if (controller.signal.aborted) return;
+          if (cause instanceof PhotoUploadError && cause.restart)
+            jobs.current.delete(index);
+          update(index, {
+            status: "Failed",
+            detail:
+              cause instanceof Error
+                ? cause.message
+                : "Could not upload this photo.",
+            percent: undefined,
+          });
+        }
+      }
+    } finally {
+      if (anySaved) router.refresh();
+      if (!controller.signal.aborted) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
   return (
     <>
       <button
@@ -72,7 +172,7 @@ export function UploadPhotoButton({
           dialog.current?.showModal();
         }}
       >
-        Upload photo
+        Upload photos
       </button>
       <dialog
         ref={dialog}
@@ -83,61 +183,30 @@ export function UploadPhotoButton({
         data-folder-id={folderId ?? ""}
         onClose={reset}
       >
-        <h2 id={`${id}-title`}>Upload photo</h2>
+        <h2 id={`${id}-title`}>Upload photos</h2>
         <p id={`${id}-destination`}>
           To: <strong>{destinationName}</strong>
           {folderId ? "" : " (project root)"}
         </p>
         <p id={`${id}-help`} className="auth-hint">
-          Prepare one photo on your device. Saving it to your account will be
-          connected next.
+          Photos are processed on this device and uploaded one at a time.
         </p>
         <form
           ref={form}
           className="auth-form"
           aria-busy={busy}
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
-            if (lock.current || !file) return;
-            lock.current = true;
-            const current = ++generation.current;
-            discardPreview();
-            setBusy(true);
-            try {
-              const result = await processPhoto(
-                file,
-                (message) => {
-                  if (generation.current === current) setStage(message);
-                },
-                quality,
-              );
-              if (generation.current !== current) return;
-              previewUrl.current = URL.createObjectURL(result.preview.blob);
-              setPrepared({
-                ...result,
-                previewUrl: previewUrl.current,
-                filename: file.name,
-              });
-              setStage("Prepared locally. Not uploaded.");
-            } catch (cause) {
-              if (generation.current !== current) return;
-              setStage("");
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : "This photo could not be prepared. Choose another file.",
-              );
-            } finally {
-              if (generation.current === current) {
-                lock.current = false;
-                setBusy(false);
-              }
-            }
+            void run(
+              items.flatMap((item, i) =>
+                item.status === "Queued" || item.status === "Failed" ? [i] : [],
+              ),
+            );
           }}
         >
           <fieldset
             className="lab-quality photo-upload-quality"
-            disabled={busy}
+            disabled={busy || started}
           >
             <legend>Photo quality</legend>
             <label>
@@ -146,10 +215,7 @@ export function UploadPhotoButton({
                 name="quality"
                 value="OPTIMISED"
                 checked={quality === "OPTIMISED"}
-                onChange={() => {
-                  setQuality("OPTIMISED");
-                  discardPreview();
-                }}
+                onChange={() => setQuality("OPTIMISED")}
               />
               Optimised (default)
             </label>
@@ -159,10 +225,7 @@ export function UploadPhotoButton({
                 name="quality"
                 value="ORIGINAL"
                 checked={quality === "ORIGINAL"}
-                onChange={() => {
-                  setQuality("ORIGINAL");
-                  discardPreview();
-                }}
+                onChange={() => setQuality("ORIGINAL")}
               />
               Original JPEG
             </label>
@@ -172,18 +235,23 @@ export function UploadPhotoButton({
             bytes unchanged. RAW and other formats always produce JPEG masters.
           </p>
           <label htmlFor={`${id}-file`}>
-            Choose photo
+            Choose photos
             <input
               id={`${id}-file`}
               type="file"
               name="photo"
               accept={PHOTO_ACCEPT}
+              multiple
               required
-              disabled={busy}
+              disabled={busy || started}
               aria-describedby={`${id}-limits`}
               onChange={(event) => {
-                discardPreview();
-                setFile(event.target.files?.[0] ?? null);
+                setItems(
+                  Array.from(event.target.files ?? [], (file) => ({
+                    file,
+                    status: "Queued",
+                  })),
+                );
               }}
             />
           </label>
@@ -191,13 +259,46 @@ export function UploadPhotoButton({
             JPEG, PNG, WebP or HEIC: up to 40 MiB. Experimental RAW: up to 150
             MiB. Up to 50 megapixels when decoded.
           </p>
-          <p role="status" aria-live="polite" className="photo-upload-status">
-            {stage}
-          </p>
-          {error && (
-            <p className="lab-error" role="alert">
-              {error}
-            </p>
+          {items.length > 0 && (
+            <>
+              <p role="status">
+                {started
+                  ? `${saved} of ${items.length} saved`
+                  : `${selectionLabel} selected. Press Upload to start.`}
+                {failed > 0 && ` · ${failed} failed`}
+              </p>
+              <ol className="photo-upload-queue">
+                {items.map((item, index) => (
+                  <li key={index}>
+                    <strong>{item.file.name}</strong>
+                    {started && (
+                      <span>
+                        {item.status}
+                        {item.percent !== undefined && ` · ${item.percent}%`}
+                      </span>
+                    )}
+                    {item.detail && <small>{item.detail}</small>}
+                    {item.status === "Uploading" && (
+                      <progress
+                        value={item.percent}
+                        max={100}
+                        aria-label={`Upload progress for ${item.file.name}`}
+                      />
+                    )}
+                    {item.status === "Failed" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void run([index])}
+                        aria-label={`Retry ${item.file.name}`}
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
           {prepared && (
             <section
@@ -234,14 +335,22 @@ export function UploadPhotoButton({
               type="button"
               onClick={() => dialog.current?.close()}
             >
-              Close
+              {busy ? "Cancel upload" : "Close"}
             </button>
-            <button className="button" type="submit" disabled={busy || !file}>
+            <button
+              className="button"
+              type="submit"
+              disabled={busy || !items.length || saved === items.length}
+            >
               {busy
-                ? "Preparing…"
-                : prepared
-                  ? "Prepare again"
-                  : "Prepare photo"}
+                ? "Uploading…"
+                : failed
+                  ? "Retry failed photos"
+                  : started
+                    ? "Uploaded"
+                    : items.length
+                      ? `Upload ${selectionLabel}`
+                      : "Upload"}
             </button>
           </div>
         </form>

@@ -692,3 +692,52 @@ footer {
 .photo-upload-result { min-width: 0; overflow-wrap: anywhere; border: 1px solid #52634f; padding: 12px; border-radius: 8px; }
 .photo-upload-result img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: contain; }
 .photo-upload-result p { margin-top: 12px; }
+
+.photo-upload-dialog input[type="file"] {
+  padding: 8px;
+  color: #b4c1b8;
+  font-weight: 400;
+}
+.photo-upload-dialog input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 10px 16px;
+  border: 1px solid #c7f59a;
+  border-radius: 8px;
+  background: #c7f59a;
+  color: #172010;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.photo-upload-dialog input[type="file"]:not(:disabled)::file-selector-button:hover {
+  background: #d9ffb5;
+  border-color: #d9ffb5;
+}
+.photo-upload-dialog input[type="file"]:focus-visible::file-selector-button {
+  outline: 2px solid #f0f4ef;
+  outline-offset: 2px;
+}
+.photo-upload-dialog input[type="file"]:disabled::file-selector-button {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.photo-upload-progress { width: 100%; accent-color: #c7f59a; }
+.photo-upload-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 36dvh;
+  overflow-y: auto;
+}
+.photo-upload-queue li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #425042;
+  overflow-wrap: anywhere;
+}
+.photo-upload-queue small, .photo-upload-queue progress { grid-column: 1 / -1; }
+.photo-upload-queue button { justify-self: start; text-decoration: underline; }
