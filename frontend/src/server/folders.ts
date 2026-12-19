@@ -41,7 +41,9 @@ export function listLocationPhotos(
 ) {
   const query = supabase
     .from("photos")
-    .select("id, original_filename, folder_id, original_width, original_height")
+    .select(
+      "id, original_filename, folder_id, original_width, original_height, upload_quality, media_assets(asset_type,storage_path,width,height)",
+    )
     .eq("project_id", projectId);
   return (
     folderId ? query.eq("folder_id", folderId) : query.is("folder_id", null)
