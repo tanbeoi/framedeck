@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:auth": "node scripts/test-auth.mjs",
     "test:auth:dev": "node scripts/test-auth.mjs --dev",
-    "test:image-lab": "node scripts/test-image-lab.mjs"
+    "test:image-lab": "node scripts/test-image-lab.mjs",
+    "uploads:cleanup": "node scripts/cleanup-uploads.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",
