@@ -724,6 +724,80 @@ footer {
 }
 
 .photo-upload-progress { width: 100%; accent-color: #c7f59a; }
+/* Distribute every row's available width in proportion to its photos. */
+.photo-grid {
+  --photo-row-height: 200px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.photo-card {
+  flex: var(--photo-ratio) 1 calc(var(--photo-ratio) * var(--photo-row-height));
+  min-width: 0;
+  max-width: 100%;
+}
+.photo-open {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: #f0f4ef;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.photo-open img, .photo-placeholder {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--photo-ratio);
+  object-fit: contain;
+  background: #101413;
+  border-radius: 4px;
+}
+.photo-placeholder { display: grid; place-items: center; font-size: 12px; }
+.photo-open:focus-visible { outline: 2px solid #c7f59a; outline-offset: 3px; }
+@media (max-width: 600px) { .photo-grid { --photo-row-height: 130px; } }
+
+/* A definite viewport-bounded height lets the image shrink after title/footer
+   space is reserved. Large natural image dimensions must never size the dialog. */
+.photo-view-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(1200px, calc(100vw - 24px));
+  height: min(900px, calc(100dvh - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 2vw, 24px);
+  overflow: hidden;
+}
+.photo-view-dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+.photo-view-dialog h2 {
+  flex: 0 0 auto;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.25;
+}
+.photo-view-stage { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.photo-view-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.photo-view-dialog > .photo-view-status {
+  flex: 0 0 auto;
+  min-height: 1.25em;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.photo-view-dialog > .lab-error { flex: 0 1 auto; min-height: 0; max-height: 3em; margin: 0; overflow: auto; font-size: 12px; }
+.photo-view-dialog .dialog-actions { flex: 0 0 auto; margin: 0; gap: 8px; }
+.photo-view-dialog .dialog-actions button { padding: 8px 14px; font-size: 14px; line-height: 1.4; }
+
 .photo-upload-queue {
   list-style: none;
   margin: 0;

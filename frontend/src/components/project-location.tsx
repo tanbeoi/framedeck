@@ -5,6 +5,9 @@ import {
   CreateCollectionButton,
   DeleteCollectionButton,
 } from "@/components/collection-controls";
+import { PhotoCard } from "@/components/photo-card";
+import type { PhotoViews, PhotoViewType } from "@/lib/photo-view";
+import { signedViewUrl, viewExpiry } from "@/server/uploads/storage";
 import { UploadPhotoButton } from "@/components/upload-photo-button";
 import { EditFolderButton } from "@/components/edit-folder-button";
 import { createServerSupabase } from "@/server/supabase/server";
@@ -52,6 +55,38 @@ export async function ProjectLocation({
     listFolders(supabase, projectId, folder?.id ?? null),
     listLocationPhotos(supabase, projectId, folder?.id ?? null),
   ]);
+  // Permission-checked metadata is already loaded. Signing does not fetch image bytes.
+  // Supply all three URLs now so opening a photo needs no extra auth/DB round trip.
+  const views = new Map<string, PhotoViews>();
+  await Promise.all(
+    (photos.data ?? []).map(async (photo) => {
+      const signed: PhotoViews = {};
+      await Promise.all(
+        (photo.media_assets ?? []).map(async (asset) => {
+          const type: PhotoViewType =
+            asset.asset_type === "THUMBNAIL"
+              ? "THUMBNAIL"
+              : asset.asset_type === "PREVIEW"
+                ? "PREVIEW"
+                : "FULL";
+          const downloadType =
+            photo.upload_quality === "ORIGINAL" ? "ORIGINAL" : "MASTER";
+          if (type === "FULL" && asset.asset_type !== downloadType) return;
+          try {
+            signed[type] = {
+              url: await signedViewUrl(asset.storage_path),
+              width: asset.width,
+              height: asset.height,
+              expiresAt: viewExpiry(),
+            };
+          } catch {
+            /* The viewer can retry signing through its owner-checked endpoint. */
+          }
+        }),
+      );
+      views.set(photo.id, signed);
+    }),
+  );
   const currentUrl = folder
     ? `/dashboard/projects/${projectId}/folders/${folder.id}`
     : `/dashboard/projects/${projectId}`;
@@ -189,23 +224,30 @@ export async function ProjectLocation({
           {photos.error ? (
             <ListError href={currentUrl} label="Photos" />
           ) : photos.data?.length ? (
-            <ul className="project-grid">
-              {photos.data.map((photo) => (
-                <li className="project-card" key={photo.id}>
-                  <h3>{photo.original_filename}</h3>
-                  <p className="auth-hint">
-                    Photo record saved. Image viewing becomes available with
-                    storage integration.
-                  </p>
-                </li>
+            <ul className="photo-grid">
+              {photos.data.map((photo, index) => (
+                <PhotoCard
+                  key={photo.id}
+                  projectId={projectId}
+                  photoId={photo.id}
+                  filename={photo.original_filename}
+                  views={views.get(photo.id) ?? {}}
+                  nearbyPreviews={[
+                    photos.data[index - 1],
+                    photos.data[index + 1],
+                  ].flatMap((neighbor) => {
+                    const preview = neighbor && views.get(neighbor.id)?.PREVIEW;
+                    return preview ? [preview] : [];
+                  })}
+                />
               ))}
             </ul>
           ) : (
             <div className="empty-state">
               <h3>No photos here yet</h3>
               <p>
-                Photos can live directly here. Image uploading comes in the next
-                step.
+                Use Upload photo to add an image here, or create a folder to
+                organise this location.
               </p>
             </div>
           )}
