@@ -1,5 +1,7 @@
 // Isolated HTTP integration test. No real Supabase account, email or database writes.
 import assert from "node:assert/strict";
+import { testPhotoViewer } from "./test-photo-viewer.mjs";
+import { uploadMock, uploadChecks } from "./upload-test-support.mjs";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -60,9 +62,13 @@ function session(identity = user) {
     user: identity,
   };
 }
+const uploadFixture = uploadMock({ projects, photos, folders });
 const mock = createServer(async (req, res) => {
-  let body = "";
-  for await (const chunk of req) body += chunk;
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const payload = Buffer.concat(chunks);
+  if (uploadFixture.storage(req, res, payload)) return;
+  const body = payload.toString("utf8");
   const data = body ? JSON.parse(body) : {};
   res.setHeader("Content-Type", "application/json");
   const reject = () => {
@@ -74,6 +80,15 @@ const mock = createServer(async (req, res) => {
       }),
     );
   };
+  if (uploadFixture.rpc(req, res, data)) return;
+  if (
+    uploadFixture.assets(
+      req,
+      res,
+      tokens.get(req.headers.authorization?.replace("Bearer ", "")),
+    )
+  )
+    return;
   if (req.url.startsWith("/auth/v1/signup")) {
     assert.ok(data.code_challenge);
     res.end(JSON.stringify({ user, session: null }));
@@ -107,7 +122,10 @@ const mock = createServer(async (req, res) => {
       res.statusCode = 404;
       return res.end(JSON.stringify({ code: "P0002", message: "Not found" }));
     }
-    if (blockedProjects.has(project.id)) {
+    if (
+      blockedProjects.has(project.id) ||
+      photos.some((ph) => ph.project_id === project.id)
+    ) {
       res.statusCode = 409;
       return res.end(
         JSON.stringify({ code: "23503", message: "Contains photos" }),
@@ -188,9 +206,12 @@ const mock = createServer(async (req, res) => {
             ),
         );
       }
+      let nextId = table.length + 1;
+      while (table.some((row) => Number(row.id.slice(-12)) === nextId))
+        nextId++;
       const row = {
         ...data,
-        id: `${isProject ? "10000000" : "20000000"}-0000-0000-0000-${String(table.length + 1).padStart(12, "0")}`,
+        id: `${isProject ? "10000000" : "20000000"}-0000-0000-0000-${String(nextId).padStart(12, "0")}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -259,6 +280,11 @@ const env = {
   FRAMEDECK_TEST_DIST_DIR: ".next-auth-test",
   NEXT_PUBLIC_SUPABASE_URL: mockUrl,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_test_only",
+  SUPABASE_SECRET_KEY: "sb_secret_local_test_only",
+  R2_ENDPOINT: mockUrl,
+  R2_BUCKET_NAME: "framedeck-test",
+  R2_ACCESS_KEY_ID: "test-access-key",
+  R2_SECRET_ACCESS_KEY: "test-secret",
 };
 const dev = process.argv.includes("--dev");
 const originalTsconfig = await readFile("tsconfig.json", "utf8");
@@ -793,6 +819,22 @@ try {
   console.log(
     "PASS confirmed deletion endpoints reject cross-origin/nonempty collections; empty project cascades folders",
   );
+  await uploadChecks({
+    request,
+    base,
+    post,
+    jar,
+    user,
+    otherUser,
+    create,
+    projects,
+    photos,
+    folders,
+    fixture: uploadFixture,
+    onReady: process.argv.includes("--viewer")
+      ? (ids) => testPhotoViewer({ base, cookies: [...jar], ...ids })
+      : undefined,
+  });
   // Expired credentials should refresh before the protected page is rendered.
   const expired = jwt(Math.floor(Date.now() / 1000) - 30);
   const authCookie = [...jar.keys()].find((k) => k.endsWith("-auth-token"));

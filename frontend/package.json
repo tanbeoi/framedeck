@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test:auth": "node scripts/test-auth.mjs",
+    "test:photo-viewer": "node scripts/test-auth.mjs --dev --viewer",
     "test:auth:dev": "node scripts/test-auth.mjs --dev",
     "test:image-lab": "node scripts/test-image-lab.mjs",
     "uploads:cleanup": "node scripts/cleanup-uploads.mjs"
