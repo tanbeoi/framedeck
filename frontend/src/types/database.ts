@@ -258,6 +258,12 @@ export type Database = { public: { Tables: {
   delete_empty_project: { Args: {
     p_project_id: string;
   }; Returns: string };
+  expired_photo_uploads: { Args: {
+    [_ in never]: never;
+  }; Returns: Json };
+  mark_photo_upload_cleaned: { Args: {
+    p_upload_id: string;
+  }; Returns: undefined };
   get_reviewer_photos: { Args: {
     p_session_token: string;
     p_folder_id?: string | null;
@@ -272,6 +278,23 @@ export type Database = { public: { Tables: {
     p_status: Database["public"]["Enums"]["selection_status"];
     p_comment?: string | null;
   }; Returns: Database["public"]["Tables"]["selections"]["Row"] };
+  finish_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+  }; Returns: string };
+  cancel_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+  }; Returns: boolean };
+  start_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+    p_manifest: Json;
+  }; Returns: Json };
+  get_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+  }; Returns: Json };
 }; Enums: {
   asset_type: "MASTER" | "PREVIEW" | "THUMBNAIL" | "ORIGINAL";
   share_scope: "PROJECT" | "FOLDER";

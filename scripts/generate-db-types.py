@@ -24,13 +24,13 @@ functions = query("""select jsonb_agg(jsonb_build_object('name',p.proname,'names
  (select jsonb_agg(t.typname order by k.ord) from unnest(coalesce(p.proallargtypes,p.proargtypes::oid[])) with ordinality k(id,ord) join pg_type t on t.oid=k.id),
  'modes',p.proargmodes,'defaults',p.pronargdefaults,'return',t.typname,'set',p.proretset))
  from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_type t on t.oid=p.prorettype
- where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','get_reviewer_folders','set_reviewer_selection','delete_empty_project')""")
+ where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','get_reviewer_folders','set_reviewer_selection','delete_empty_project','start_photo_upload','get_photo_upload','finish_photo_upload','cancel_photo_upload','expired_photo_uploads','mark_photo_upload_cleaned')""")
 
 
 def ts(typename):
     if typename in enums:
         return f'Database["public"]["Enums"]["{typename}"]'
-    return {'bool':'boolean','boolean':'boolean','int4':'number','integer':'number','int8':'number','bigint':'number','jsonb':'Json'}.get(typename, 'string')
+    return {'bool':'boolean','boolean':'boolean','int4':'number','integer':'number','int8':'number','bigint':'number','jsonb':'Json','void':'undefined'}.get(typename, 'string')
 
 
 tables = {}
@@ -52,13 +52,15 @@ for table, cols in tables.items():
     out.append('    Relationships: '+json.dumps(foreign)+';\n  };\n')
 out.append('}; Views: { [_ in never]: never }; Functions: {\n')
 for f in functions:
-    modes=f['modes'] or ['i']*len(f['names'])
-    inputs=[(n,t) for n,t,m in zip(f['names'],f['types'],modes) if m=='i']
-    outputs=[(n,t) for n,t,m in zip(f['names'],f['types'],modes) if m in ('o','t')]
+    names=f['names'] or []
+    kinds=f['types'] or []
+    modes=f['modes'] or ['i']*len(names)
+    inputs=[(n,t) for n,t,m in zip(names,kinds,modes) if m=='i']
+    outputs=[(n,t) for n,t,m in zip(names,kinds,modes) if m in ('o','t')]
     out.append(f'  {f["name"]}: {{ Args: {{\n')
     for i,(name,kind) in enumerate(inputs):
         out.append(f'    {name}{"?" if i>=len(inputs)-f["defaults"] else ""}: {ts(kind)}{" | null" if name in ("p_comment", "p_folder_id", "p_parent_folder_id") else ""};\n')
-    out.append('  }; Returns: ')
+    out.append('  }; Returns: ' if inputs else '    [_ in never]: never;\n  }; Returns: ')
     if outputs:
         # SQL output parameters can be null; model this conservatively.
         out.append('{ '+ '; '.join(f'{n}: {ts(t)} | null' for n,t in outputs)+' }[]')
