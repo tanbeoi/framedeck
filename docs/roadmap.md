@@ -13,20 +13,20 @@ root folder. Per-batch Optimised/Original determines retained JPEG quality; RAW 
 | [x] | Align database to brief locally | New migration: JPEG ORIGINAL rules, input format, hidden visibility, reviewer states and immediate-location RPCs |
 | [x] | Apply first five migrations | Confirmed in linked Supabase migration history |
 | [x] | Align master/quality schema locally | MASTER + effective upload quality, exactly one download asset and complete-photo readiness; no existing originals removed |
-| [ ] | Apply 18 December migration | Together: inspect history/dry-run, apply only pending MASTER/quality migration |
-| [x] | Add upload photo control | Button/dialog on roots and folders; local quality selection and preparation, no persistence yet |
-| [ ] | Upload one photo | Together: private R2, signed direct upload, object verification, save metadata, retry/cleanup; honour per-batch quality, verify all three assets, never upload RAW |
-| [ ] | Browse photos | AI builds justified uncropped grid, density control and Quick Look; test root/folder scope and slow phones together |
+| [x] | Apply 18 December migrations | MASTER/quality and verified-upload persistence applied to linked Supabase; server-only RPC access checked |
+| [x] | Add upload photo control | Button/dialog on roots and folders, quality selection, processing and upload progress |
+| [x] | Upload multiple photos | One quality setting per batch, per-file progress, independent failures and retries |
+| [ ] | Validate one persistent upload on your device | Together: private R2, signed direct upload, object verification, save metadata, retry/cleanup; honour per-batch quality, verify all three assets, never upload RAW |
+| [x] | Progressive photo viewing | Cached thumbnail immediately, decoded preview then retained full quality; intent/nearby preloading, Space/Escape and expired grants tested |
+| [x] | Uncropped photo grid and fit-to-screen viewer | Justified rows preserve proportions; portrait, landscape and panorama images fit desktop/mobile screens without viewer scrolling |
+| [ ] | Grid density and remaining Quick Look navigation | Adjustable thumbnail size and arrow navigation; test root/folder scope and slow phones together |
 | [ ] | Photographer culling | Together: selected/rejected filters, hide/restore, undo and confirmed deletion with R2 cleanup; immediate photos only |
 | [ ] | Share project or folder | Together: link hashing/revocation, name entry, session cookie, current descendant/visibility checks on all reads and writes |
 | [ ] | Reviewer proofing | AI handles gestures/UI; implement SELECTED/REJECTED/UNREVIEWED persistence and comments together; never modify another session |
 | [ ] | Results and delivery | Private per-reviewer picks/comments, filename export, retained MASTER or ORIGINAL downloads; agree large ZIP strategy first |
 | [ ] | Validate and deploy | Permission regression tests, device/camera/network tests, Vercel settings and real photographer/client trials |
 
-The next implementation milestone is one persistent upload into either project
-root or an opened folder, with PREVIEW, THUMBNAIL and its MASTER or ORIGINAL verified. Agree upload lifecycle
-and R2 settings before coding that step. No upload feature was added by the
-folder/model update.
+Single-photo upload code and its hosted migration are complete. HTTP/database/browser tests pass, and real R2 operations have been verified. Validate your own camera JPEG at project root and inside a folder together. The upload dialog now queues multiple files sequentially and can retry individual failures. Mixed camera files still need device testing.
 
 AI can handle repetitive UI, docs and regression automation. Learn and review
 schema relationships, ownership/RLS, sessions, upload verification, culling and

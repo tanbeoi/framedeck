@@ -28,7 +28,7 @@ Try local image processing at http://localhost:3000/image-lab (also linked in th
 The landing page and Image Lab need no service configuration. Photographer authentication uses Supabase; configure its public URL and
 publishable key in `frontend/.env.local` (see `.env.example`). Visit `/sign-up`
 to create an account and `/sign-in` to open the protected workspace. See
-[authentication setup and testing](docs/authentication.md). R2 is not connected.
+[authentication setup and testing](docs/authentication.md). Private R2 uploads require the server settings in `.env.example`; see [upload setup](docs/uploads.md).
 There is no separate backend server.
 
 ## Checks
@@ -60,8 +60,7 @@ Database migrations and access policies are saved and locally tested; see
 Sign-up, sign-in, confirmation, session refresh and sign-out are implemented.
 Project creation and owner-filtered listing are implemented on `/dashboard`;
 see [the project walkthrough](docs/projects.md). Project-root and recursive folder navigation, create dialogs, folder rename/move and confirmed safe deletion are implemented.
-Uploads, sharing, proofing, results and
-exports remain planned. See [image lab testing](docs/image-lab.md) for prototype
+Batch uploads with per-file retries and signed photo viewing are implemented. Sharing, proofing, results and exports remain planned. See [image lab testing](docs/image-lab.md) for prototype
 settings and the device test checklist.
 Google Drive integration and StorageConnection are outside the MVP.
 
@@ -70,7 +69,5 @@ JPEGs and RAW inputs retain a JPEG MASTER up to 4000px; JPEG Original mode retai
 exact input bytes. Every photo also gets PREVIEW and THUMBNAIL. Clients download
 whichever file was retained. RAW sensor files never leave the browser.
 
-Image Lab now tests this locally with up to five files per batch. R2 uploads are
-not implemented. Projects act as root folders with photos and nested folders;
-see [folder management](docs/folders.md). First five migrations were confirmed
-in hosted history; the new MASTER/quality migration is local and pending application.
+Image Lab tests processing locally with up to five files per batch. The workspace Upload photos dialog saves the selected files one at a time to private R2. Projects act as root folders with photos and nested folders;
+see [folder management](docs/folders.md). The seven migrations, including verified-upload persistence, are applied to the linked Supabase project. See [upload setup](docs/uploads.md).

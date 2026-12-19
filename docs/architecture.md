@@ -7,7 +7,7 @@ This supersedes the interim gallery model and the old no-originals policy.
 
 One Next.js application in `frontend/`, one Vercel deployment. Supabase Auth
 verifies photographers; Supabase PostgreSQL stores records. Private Cloudflare
-R2 will store preview/thumbnail JPEGs and a retained MASTER or ORIGINAL for each photo. RAW originals
+R2 stores preview/thumbnail JPEGs and a retained MASTER or ORIGINAL for each photo. RAW originals
 never leave the browser. Google Drive and StorageConnection are deferred.
 
 - `src/app/`: pages and layouts. Protected pages verify the user server-side.
@@ -18,8 +18,7 @@ never leave the browser. Google Drive and StorageConnection are deferred.
 
 Implemented: auth, project creation/listing, project-root and recursive folder
 navigation, folder creation/rename/moves, breadcrumbs and confirmed safe deletion.
-Root/folder views query immediate photo metadata only. Actual image display,
-uploading, culling, share controls, reviewer screens and downloads remain future work.
+Root/folder views query immediate photo metadata only. The upload queue saves files sequentially and supports per-file retries. Culling, share controls, reviewer screens and downloads remain future work.
 Image Lab works locally without uploading or retaining files on the server.
 See [folders](folders.md), [projects](projects.md) and [authentication](authentication.md).
 
@@ -82,20 +81,25 @@ Moving a photo or folder out of scope immediately stops new grants and selection
 Already issued signed R2 URLs remain usable until expiry; use short lifetimes.
 Future download and image-signing endpoints must reuse these live permission checks.
 
-## Upload and delivery plan
+## Upload and delivery
 
 1. Photographer chooses Optimised (default) or Original for the batch. Browser creates PREVIEW (1920px/85%) and THUMBNAIL (320px/75%) plus the retained download file, without enlargement.
    Optimised JPEG gets MASTER (4000px/90%); Original JPEG keeps exact bytes as ORIGINAL. RAW always yields a JPEG MASTER, retained without recompression within 4000px or resized at 90% above that.
 2. Server validates destination ownership and issues signed upload URLs for
    server-chosen keys. Root destinations are valid; no folder is required.
 3. Browser uploads PREVIEW, THUMBNAIL and the chosen MASTER or ORIGINAL directly to private R2. RAW sensor files are never uploaded.
-4. Server verifies objects before finalising records. Define retries, abandoned
-   uploads and object cleanup before implementing persistence.
+4. Server verifies size, content type, SHA-256 and JPEG dimensions, copies verified objects to permanent private keys, then atomically saves photo metadata and its three assets.
+
+A private upload reservation supplies stable retry IDs and tracks cancelled/expired uploads. Only server credentials can invoke finalisation. The browser receives PUT access to temporary keys only; replaying a PUT cannot change a saved image. Ownership and destination membership are checked again when saving. Signed read URLs expire after three minutes. See [upload lifecycle and cleanup](uploads.md).
 
 Downloads use the retained MASTER or ORIGINAL; clients cannot choose or recover an unstored original. RAW downloads are JPEG masters, not the 1920px preview.
 Image Lab supports local PNG/WebP/HEIC too; they produce JPEG masters in either batch mode.
 RAW previews inherit missing container orientation through an EXIF metadata copy, preserving compressed JPEG pixels. Otherwise small embedded JPEG bytes are unchanged. JPEG Original mode always uses the original File, never a canvas export.
-Quick Look, justified grids, folder-scoped culling/review and delivery follow the
+The current viewer progressively shows cached THUMBNAIL, decoded PREVIEW, then the retained MASTER/ORIGINAL. The owned page supplies signed URLs up front; expired grants renew through the protected endpoint. Private two-minute browser caching stays within the three-minute signed lifetime. Intent/adjacent-preview preloads share a bounded queue with two active loads, and never preload full-quality files. Space opens/closes and Escape closes.
+
+The photo grid uses justified rows with narrow gutters. Every row fills the available width, including the final row. Thumbnails preserve image proportions and filenames serve as accessible button labels. The viewer reserves title/control space within the viewport and contains the entire image, including portrait and panoramic photos.
+
+Remaining Quick Look navigation, grid density controls, folder-scoped culling/review and delivery follow the
 brief. Review auto-advance and large ZIP strategy before implementing them.
 Do not stream multi-GB archives through a Next.js function by default.
 
@@ -108,4 +112,4 @@ remove R2 objects as well as records; swipe rejection never deletes.
 
 Historical migrations are immutable. New migrations add guarded deletion and
 17 December model changes and 18 December upload-quality support, preserving IDs and locations. See [database setup](../supabase/README.md).
-The first five migrations were confirmed in hosted migration history. The 18 December MASTER/quality migration is validated locally only; inspect remote history and apply it separately.
+All seven migrations, including the additive verified-upload migration, are applied to the linked Supabase project. Local tests use disposable data.

@@ -9,7 +9,7 @@
 - Require PREVIEW, THUMBNAIL and exactly one downloadable MASTER (4000px/90%) or ORIGINAL (JPEG, exact input bytes). Never store RAW originals.
 - Photographer hiding/culling and reviewer UNREVIEWED/SELECTED/REJECTED remain required.
 - Old KEEP/MUST_HAVE enums and the no-originals policy are legacy; do not build new features around them.
-- Current approved step is local Image Lab batch-quality/MASTER processing, schema alignment and documentation. R2 uploads, culling, gestures and ZIP implementation remain separate steps to build together.
+- Current approved step is sequential batch photo uploads at project root or in a folder: private R2, verified assets, atomic metadata saving and progressive signed viewing (cached thumbnail → PREVIEW → retained MASTER/ORIGINAL after opening). Preload nearby previews only, never full-quality grid assets. Culling, gestures and ZIP implementation remain separate steps to build together.
 
 ## Architecture
 

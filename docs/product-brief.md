@@ -57,7 +57,7 @@ Use justified rows to preserve image composition and ordering rather than square
 
 Folder view: Show immediate folders as navigation items and photos in an adjustable justified grid. Tap a folder to open it; tap a photo for full-screen review. Swipe, bulk actions and filters affect only photos in the opened location, never nested folders. Root photos follow the same rules.
 
-Quick Look: Space opens/closes preview, Escape closes, arrows navigate. Show the cached thumbnail, then sharper preview. Load the retained MASTER or ORIGINAL only for full-quality viewing or downloading.
+Quick Look: Space opens/closes preview, Escape closes, arrows navigate. Show the cached thumbnail immediately, then the sharper PREVIEW. Per the latest viewing clarification, automatically upgrade an opened image to its retained MASTER or ORIGINAL after the preview has decoded and painted. Never preload full-quality files for the grid or neighboring photos.
 
 Performance: Lazy-load thumbnails, cache authorised assets, preload nearby previews and limit concurrency. Test on phones and slow networks.
 
