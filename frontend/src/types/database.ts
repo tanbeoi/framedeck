@@ -80,6 +80,7 @@ export type Database = { public: { Tables: {
       input_format: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients: boolean;
       upload_quality: Database["public"]["Enums"]["upload_quality"] | null;
+      photographer_selected: boolean;
     };
     Insert: {
       id?: string;
@@ -93,6 +94,7 @@ export type Database = { public: { Tables: {
       input_format?: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients?: boolean;
       upload_quality?: Database["public"]["Enums"]["upload_quality"] | null;
+      photographer_selected?: boolean;
     };
     Update: {
       id?: string;
@@ -106,6 +108,7 @@ export type Database = { public: { Tables: {
       input_format?: Database["public"]["Enums"]["input_format"] | null;
       is_hidden_from_clients?: boolean;
       upload_quality?: Database["public"]["Enums"]["upload_quality"] | null;
+      photographer_selected?: boolean;
     };
     Relationships: [{"columns": ["folder_id", "project_id"], "isOneToOne": false, "foreignKeyName": "photos_folder_id_project_id_fkey", "referencedColumns": ["id", "project_id"], "referencedRelation": "folders"}, {"columns": ["project_id"], "isOneToOne": false, "foreignKeyName": "photos_project_id_fkey", "referencedColumns": ["id"], "referencedRelation": "projects"}];
   };
@@ -251,19 +254,10 @@ export type Database = { public: { Tables: {
     Relationships: [{"columns": ["project_id"], "isOneToOne": false, "foreignKeyName": "share_links_project_id_fkey", "referencedColumns": ["id"], "referencedRelation": "projects"}, {"columns": ["folder_id", "project_id"], "isOneToOne": false, "foreignKeyName": "share_links_folder_id_project_id_fkey", "referencedColumns": ["id", "project_id"], "referencedRelation": "folders"}];
   };
 }; Views: { [_ in never]: never }; Functions: {
-  create_reviewer_session: { Args: {
-    p_share_token: string;
-    p_name: string;
-  }; Returns: { reviewer_id: string | null; session_token: string | null; session_expires_at: string | null }[] };
-  delete_empty_project: { Args: {
-    p_project_id: string;
-  }; Returns: string };
-  expired_photo_uploads: { Args: {
-    [_ in never]: never;
-  }; Returns: Json };
-  mark_photo_upload_cleaned: { Args: {
+  cancel_photo_upload: { Args: {
+    p_owner_id: string;
     p_upload_id: string;
-  }; Returns: undefined };
+  }; Returns: boolean };
   get_reviewer_photos: { Args: {
     p_session_token: string;
     p_folder_id?: string | null;
@@ -272,29 +266,51 @@ export type Database = { public: { Tables: {
     p_session_token: string;
     p_parent_folder_id?: string | null;
   }; Returns: { folder_id: string | null; name: string | null }[] };
+  create_reviewer_session: { Args: {
+    p_share_token: string;
+    p_name: string;
+  }; Returns: { reviewer_id: string | null; session_token: string | null; session_expires_at: string | null }[] };
+  finish_photo_deletion: { Args: {
+    p_job_id: string;
+  }; Returns: undefined };
+  mark_photo_upload_cleaned: { Args: {
+    p_upload_id: string;
+  }; Returns: undefined };
+  finish_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+  }; Returns: string };
+  delete_empty_project: { Args: {
+    p_project_id: string;
+  }; Returns: string };
+  start_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+    p_manifest: Json;
+  }; Returns: Json };
+  cull_photos: { Args: {
+    p_owner_id: string;
+    p_project_id: string;
+    p_folder_id: string | null;
+    p_action: string;
+    p_items: Json;
+  }; Returns: Json };
+  pending_photo_deletions: { Args: {
+    [_ in never]: never;
+  }; Returns: Json };
+  get_photo_upload: { Args: {
+    p_owner_id: string;
+    p_upload_id: string;
+  }; Returns: Json };
+  expired_photo_uploads: { Args: {
+    [_ in never]: never;
+  }; Returns: Json };
   set_reviewer_selection: { Args: {
     p_session_token: string;
     p_photo_id: string;
     p_status: Database["public"]["Enums"]["selection_status"];
     p_comment?: string | null;
   }; Returns: Database["public"]["Tables"]["selections"]["Row"] };
-  finish_photo_upload: { Args: {
-    p_owner_id: string;
-    p_upload_id: string;
-  }; Returns: string };
-  cancel_photo_upload: { Args: {
-    p_owner_id: string;
-    p_upload_id: string;
-  }; Returns: boolean };
-  start_photo_upload: { Args: {
-    p_owner_id: string;
-    p_upload_id: string;
-    p_manifest: Json;
-  }; Returns: Json };
-  get_photo_upload: { Args: {
-    p_owner_id: string;
-    p_upload_id: string;
-  }; Returns: Json };
 }; Enums: {
   asset_type: "MASTER" | "PREVIEW" | "THUMBNAIL" | "ORIGINAL";
   share_scope: "PROJECT" | "FOLDER";

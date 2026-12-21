@@ -24,7 +24,7 @@ functions = query("""select jsonb_agg(jsonb_build_object('name',p.proname,'names
  (select jsonb_agg(t.typname order by k.ord) from unnest(coalesce(p.proallargtypes,p.proargtypes::oid[])) with ordinality k(id,ord) join pg_type t on t.oid=k.id),
  'modes',p.proargmodes,'defaults',p.pronargdefaults,'return',t.typname,'set',p.proretset))
  from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_type t on t.oid=p.prorettype
- where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','get_reviewer_folders','set_reviewer_selection','delete_empty_project','start_photo_upload','get_photo_upload','finish_photo_upload','cancel_photo_upload','expired_photo_uploads','mark_photo_upload_cleaned')""")
+ where n.nspname='public' and p.proname in ('create_reviewer_session','get_reviewer_photos','get_reviewer_folders','set_reviewer_selection','delete_empty_project','start_photo_upload','get_photo_upload','finish_photo_upload','cancel_photo_upload','expired_photo_uploads','mark_photo_upload_cleaned','cull_photos','pending_photo_deletions','finish_photo_deletion')""")
 
 
 def ts(typename):
