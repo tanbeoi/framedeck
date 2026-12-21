@@ -820,6 +820,7 @@ try {
     "PASS confirmed deletion endpoints reject cross-origin/nonempty collections; empty project cascades folders",
   );
   await uploadChecks({
+    mockEnv: env,
     request,
     base,
     post,

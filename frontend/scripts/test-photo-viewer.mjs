@@ -119,7 +119,8 @@ export async function testPhotoViewer({
           type,
           key: name,
           code,
-          windowsVirtualKeyCode: code === "Space" ? 32 : 27,
+          text: code === "Enter" && type === "keyDown" ? "\r" : undefined,
+          windowsVirtualKeyCode: code === "Enter" ? 13 : 27,
         });
     };
     const release = async (suffix) => {
@@ -206,10 +207,10 @@ export async function testPhotoViewer({
       0,
       "Fresh page grants must avoid click-time API requests",
     );
-    await key(" ", "Space");
+    await key("Escape", "Escape");
     await wait(`!document.querySelector('.photo-view-dialog[open]')`);
     await js(`document.querySelector('${card(photoId)}').focus()`);
-    await key(" ", "Space");
+    await key("Enter", "Enter");
     await wait(`!!document.querySelector('.photo-view-dialog[open]')`);
     await key("Escape", "Escape");
     await wait(`!document.querySelector('.photo-view-dialog[open]')`);
@@ -380,7 +381,7 @@ export async function testPhotoViewer({
       }
       const grid = await js(`(() => {
         const list=document.querySelector('.photo-grid');const bounds=list.getBoundingClientRect();
-        return [...list.querySelectorAll('.photo-card img')].map(img=>{
+        return [...list.querySelectorAll('.photo-open img')].map(img=>{
           const r=img.getBoundingClientRect();
           return {ratio:r.width/r.height,natural:img.naturalWidth/img.naturalHeight,left:r.left,right:r.right,top:r.top,height:r.height,containerRight:bounds.right};
         });
@@ -414,7 +415,8 @@ export async function testPhotoViewer({
       );
       for (const row of rows.values()) {
         assert.ok(
-          Math.abs(row.at(-1).right - row[0].containerRight) <= 1,
+          row === [...rows.values()].at(-1) ||
+            Math.abs(row.at(-1).right - row[0].containerRight) <= 1,
           "Complete rows must justify to the container edge",
         );
         assert.ok(
@@ -462,12 +464,90 @@ export async function testPhotoViewer({
         await key("Escape", "Escape");
       }
     }
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const wheel = async (deltaY, metaKey) =>
+      js(`(() => {
+      const grid = document.querySelector('.photo-grid');
+      return grid.dispatchEvent(new WheelEvent('wheel', {bubbles:true,cancelable:true,deltaY:${deltaY},metaKey:${metaKey}}));
+    })()`);
+    const slider = "document.querySelector('.grid-density input')";
+    assert.equal(await wheel(100, false), true);
+    for (let level = 4; level >= 0; level--) {
+      assert.equal(await wheel(100, true), false);
+      await wait(`${slider}.value === '${level}'`);
+    }
+    assert.ok(
+      await js(
+        "document.querySelector('.photo-open img').getBoundingClientRect().height < 40",
+      ),
+    );
+    for (let level = 1; level <= 8; level++) {
+      await wheel(-100, true);
+      await wait(`${slider}.value === '${level}'`);
+    }
+    const expected = await js(`(() => {
+      const button = document.querySelector('.photo-open');
+      button.scrollIntoView({block:'center'});
+      return [...document.querySelectorAll('.photo-open')].map(b=>({b,r:b.getBoundingClientRect()}))
+        .filter(({r})=>r.bottom>0 && r.top<innerHeight)
+        .sort((a,b)=>Math.hypot(a.r.x+a.r.width/2-innerWidth/2,a.r.y+a.r.height/2-innerHeight/2)-Math.hypot(b.r.x+b.r.width/2-innerWidth/2,b.r.y+b.r.height/2-innerHeight/2))[0].b.closest('li').dataset.photoId;
+    })()`);
+    await wheel(-100, true);
+    await wait(
+      `document.querySelector('.photo-view-dialog[open]')?.closest('li').dataset.photoId === '${expected}'`,
+    );
+    assert.equal(
+      await js(
+        "document.querySelector('.photo-view-dialog[open]').offsetWidth",
+      ),
+      1280,
+    );
+    await key("Escape", "Escape");
     console.log(
       "PASS justified mixed-ratio grid and whole-image viewer without scrolling on desktop, short windows, phone and landscape phone",
     );
+    const portraitSelector = '.photo-open[aria-label="View Portrait.jpg"]';
+    const activate = async (selector, label) =>
+      js(
+        `[...document.querySelectorAll('${selector} button')].find(b=>b.textContent.trim()==='${label}' && !b.disabled).click()`,
+      );
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await activate("dialog[open]", "Reject");
+    await wait(`!document.querySelector('${portraitSelector}')`);
+    await activate(".location-photos > .cull-controls", "Undo last decision");
+    await wait(`!!document.querySelector('${portraitSelector}')`);
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await activate("dialog[open]", "Reject");
+    await wait(`!document.querySelector('${portraitSelector}')`);
+    await js(
+      `const filter=document.querySelector('.cull-controls select'); filter.value='Rejected';filter.dispatchEvent(new Event('change',{bubbles:true}));`,
+    );
+    await wait(`!!document.querySelector('${portraitSelector}')`);
+    await js(`window.confirm=()=>false`);
+    await activate(
+      ".location-photos > .cull-controls",
+      "Delete all rejected (1)",
+    );
+    assert.ok(await js(`!!document.querySelector('${portraitSelector}')`));
+    await js(`window.confirm=()=>true`);
+    await activate(
+      ".location-photos > .cull-controls",
+      "Delete all rejected (1)",
+    );
+    await wait(
+      `!document.querySelector('${portraitSelector}') && document.querySelector('.location-photos').innerText.includes('Photos permanently deleted.')`,
+    );
+    console.log(
+      "PASS photographer reject, undo, rejected filter, cancellation and confirmed storage cleanup",
+    );
     assert.deepEqual(exceptions, []);
     console.log(
-      "PASS progressive browser viewer: immediate thumbnail, preview before full quality, stalled/failed full fallback, Space/Escape, expired grants, close races and mobile layout",
+      "PASS progressive browser viewer: immediate thumbnail, preview before full quality, stalled/failed full fallback, Enter/Escape, expired grants, close races and mobile layout",
     );
     await call("Fetch.disable");
   } finally {

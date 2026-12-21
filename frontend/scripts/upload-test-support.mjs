@@ -1,4 +1,6 @@
 // Local Auth/PostgREST/S3 fixtures. No hosted users, objects or rows are touched.
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 export const JPEG = Buffer.from(
@@ -11,6 +13,8 @@ export function uploadMock({ projects, photos, folders }) {
   const state = {
     objects: new Map(),
     reservations: new Map(),
+    deletionJobs: new Map(),
+    refuseDeletion: false,
     saveUnavailable: false,
     ambiguousSave: false,
     tamperBeforeCopy: false,
@@ -23,6 +27,24 @@ export function uploadMock({ projects, photos, folders }) {
   };
   function storage(req, res, payload) {
     const url = new URL(req.url, "http://mock");
+    if (
+      url.searchParams.has("delete") &&
+      req.method === "POST" &&
+      url.pathname.replace(/\/$/, "") === "/framedeck-test"
+    ) {
+      if (state.refuseDeletion) {
+        res.setHeader("Content-Type", "application/xml");
+        res.end(
+          "<DeleteResult><Error><Code>InternalError</Code><Message>Retry</Message></Error></DeleteResult>",
+        );
+        return true;
+      }
+      for (const match of payload.toString().matchAll(/<Key>([^<]+)<\/Key>/g))
+        state.objects.delete(match[1]);
+      res.setHeader("Content-Type", "application/xml");
+      res.end("<DeleteResult/>");
+      return true;
+    }
     if (!url.pathname.startsWith("/framedeck-test/")) return false;
     const key = decodeURIComponent(
       url.pathname.slice("/framedeck-test/".length),
@@ -109,6 +131,10 @@ export function uploadMock({ projects, photos, folders }) {
       ![
         "start_photo_upload",
         "get_photo_upload",
+        "cull_photos",
+        "finish_photo_deletion",
+        "pending_photo_deletions",
+        "expired_photo_uploads",
         "finish_photo_upload",
         "cancel_photo_upload",
       ].includes(name)
@@ -119,6 +145,52 @@ export function uploadMock({ projects, photos, folders }) {
     let item = state.reservations.get(data.p_upload_id);
     const ownsProject = (id) =>
       projects.some((p) => p.id === id && p.user_id === data.p_owner_id);
+    if (name === "pending_photo_deletions") {
+      res.end(
+        JSON.stringify(
+          [...state.deletionJobs].map(([jobId, keys]) => ({ jobId, keys })),
+        ),
+      );
+      return true;
+    }
+    if (name === "expired_photo_uploads") {
+      res.end("[]");
+      return true;
+    }
+    if (name === "cull_photos") {
+      if (!ownsProject(data.p_project_id)) return fail(res, "42501");
+      const keys = [];
+      for (const item of data.p_items) {
+        const photo = photos.find(
+          (p) =>
+            p.id === item.id &&
+            p.project_id === data.p_project_id &&
+            p.folder_id === data.p_folder_id,
+        );
+        if (!photo) return fail(res, "40001", 409);
+        if (data.p_action === "DELETE") {
+          keys.push(...photo.media_assets.map((a) => a.storage_path));
+          photos.splice(photos.indexOf(photo), 1);
+        } else {
+          photo.photographer_selected = data.p_action === "SELECTED";
+          photo.is_hidden_from_clients = data.p_action === "REJECTED";
+        }
+      }
+      const jobId = keys.length ? randomUUID() : null;
+      if (jobId) state.deletionJobs.set(jobId, keys);
+      res.end(JSON.stringify({ jobId, keys }));
+      return true;
+    }
+    if (name === "finish_photo_deletion") {
+      const keys = state.deletionJobs.get(data.p_job_id);
+      assert.ok(
+        keys.every((key) => !state.objects.has(key)),
+        "published objects must be removed before acknowledgement",
+      );
+      state.deletionJobs.delete(data.p_job_id);
+      res.end("null");
+      return true;
+    }
     if (name === "start_photo_upload") {
       const m = data.p_manifest;
       if (!ownsProject(m.projectId)) return fail(res, "42501");
@@ -257,6 +329,7 @@ export async function uploadChecks({
   folders,
   fixture,
   onReady,
+  mockEnv,
 }) {
   const savedJar = new Map(jar);
   const project = (await (await create({ name: "Photo upload test" })).json())
@@ -386,6 +459,34 @@ export async function uploadChecks({
       photoId: first.id,
       originalId: original.id,
     });
+  const disposable = await send(await start());
+  assert.equal((await complete(disposable.id)).status, 200);
+  const deletion = {
+    action: "DELETE",
+    folderId: null,
+    items: [{ id: disposable.id, status: "UNREVIEWED" }],
+  };
+  const endpoint = `/api/projects/${project.id}/photos/cull`;
+  assert.equal((await call(endpoint, deletion)).status, 400);
+  fixture.state.refuseDeletion = true;
+  const pendingCleanup = await call(endpoint, { ...deletion, confirmed: true });
+  assert.equal(pendingCleanup.status, 202);
+  assert.equal((await pendingCleanup.json()).cleanupPending, true);
+  assert.ok(!photos.some((p) => p.id === disposable.id));
+  const keys = [...fixture.state.deletionJobs.values()].flat();
+  assert.equal(keys.length, 3);
+  fixture.state.refuseDeletion = false;
+  assert.equal(new URL(mockEnv.R2_ENDPOINT).hostname, "127.0.0.1");
+  assert.equal(mockEnv.NEXT_PUBLIC_SUPABASE_URL, mockEnv.R2_ENDPOINT);
+  assert.equal(mockEnv.R2_BUCKET_NAME, "framedeck-test");
+  await promisify(execFile)(process.execPath, ["scripts/cleanup-uploads.mjs"], {
+    env: mockEnv,
+  });
+  assert.equal(fixture.state.deletionJobs.size, 0);
+  assert.ok(keys.every((key) => !fixture.state.objects.has(key)));
+  console.log(
+    "PASS deletion requires confirmation and failed storage cleanup is recovered by the maintenance command",
+  );
   const published = fixture.state.objects.get(
     `photos/${user.id}/${project.id}/${original.id}/original.jpg`,
   ).bytes;
