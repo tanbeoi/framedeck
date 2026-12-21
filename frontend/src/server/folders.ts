@@ -34,7 +34,7 @@ export function getFolder(
     .eq("id", folderId)
     .maybeSingle();
 }
-export function listLocationPhotos(
+export async function listLocationPhotos(
   supabase: SupabaseClient<Database>,
   projectId: string,
   folderId: string | null,
@@ -42,15 +42,23 @@ export function listLocationPhotos(
   const query = supabase
     .from("photos")
     .select(
-      "id, original_filename, folder_id, original_width, original_height, upload_quality, media_assets(asset_type,storage_path,width,height)",
+      "id, photographer_selected, is_hidden_from_clients, original_filename, folder_id, original_width, original_height, upload_quality, media_assets(asset_type,storage_path,width,height)",
     )
     .eq("project_id", projectId);
-  return (
+  const location = (
     folderId ? query.eq("folder_id", folderId) : query.is("folder_id", null)
   )
     .order("position")
-    .order("id")
-    .limit(100);
+    .order("id");
+  const first = await location.range(0, 99);
+  if (first.error) return first;
+  const rows = [...first.data];
+  for (let offset = 100; rows.length === offset; offset += 100) {
+    const page = await location.range(offset, offset + 99);
+    if (page.error) return page;
+    rows.push(...page.data);
+  }
+  return { data: rows, error: null };
 }
 export async function folderAncestors(
   supabase: SupabaseClient<Database>,

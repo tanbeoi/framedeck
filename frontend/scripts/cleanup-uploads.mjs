@@ -34,6 +34,19 @@ const r2 = new S3Client({
 });
 let cleaned = 0;
 try {
+  const pending = await admin.rpc("pending_photo_deletions");
+  if (pending.error) throw new Error("Could not load pending photo deletions.");
+  for (const job of pending.data) {
+    for (const key of job.keys)
+      await r2.send(
+        new DeleteObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: key }),
+      );
+    const ack = await admin.rpc("finish_photo_deletion", {
+      p_job_id: job.jobId,
+    });
+    if (ack.error)
+      throw new Error("Could not confirm photo deletion. Safe to retry.");
+  }
   const { data, error } = await admin.rpc("expired_photo_uploads");
   if (error) throw new Error("Could not obtain expired upload reservations.");
   for (const item of data ?? []) {
