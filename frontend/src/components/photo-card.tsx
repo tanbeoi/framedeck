@@ -8,9 +8,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import {
   freshView,
+  isDecoded,
   loadPhotoView,
   warmPhotoView,
   type PhotoView,
@@ -24,14 +26,21 @@ export function PhotoCard({
   filename,
   views,
   nearbyPreviews = [],
+  gridControl,
+  reviewControls,
+  onSwipeDecision,
 }: {
   projectId: string;
   photoId: string;
   filename: string;
   views: PhotoViews;
   nearbyPreviews?: PhotoView[];
+  gridControl: ReactNode;
+  reviewControls: ReactNode;
+  onSwipeDecision: (decision: "REJECTED" | "SELECTED") => void;
 }) {
   const [thumb, setThumb] = useState(views.THUMBNAIL ?? null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const gridImage = useRef<HTMLImageElement>(null);
   const [failedPreview, setFailedPreview] = useState<string>();
   const [renewedPreview, setRenewedPreview] = useState<PhotoView>();
@@ -126,13 +135,20 @@ export function PhotoCard({
       gridImage.current?.complete &&
       gridImage.current.naturalWidth > 0 &&
       gridImage.current.currentSrc === gridPreview.url;
-    setDisplayed(
-      showingPreview
-        ? { view: gridPreview, quality: "PREVIEW" }
-        : thumb
-          ? { view: thumb, quality: "THUMBNAIL" }
-          : null,
-    );
+    const cached = authorised.current.PREVIEW ?? views.PREVIEW;
+    const initialPreview = showingPreview
+      ? gridPreview
+      : isDecoded(cached)
+        ? cached
+        : undefined;
+    if (!dialog.current?.open)
+      setDisplayed(
+        initialPreview
+          ? { view: initialPreview, quality: "PREVIEW" }
+          : thumb
+            ? { view: thumb, quality: "THUMBNAIL" }
+            : null,
+      );
     setStage("Loading preview…");
     if (!dialog.current?.open) dialog.current?.showModal();
     try {
@@ -176,15 +192,6 @@ export function PhotoCard({
         onMouseEnter={warm}
         onFocus={warm}
         onTouchStart={warm}
-        onKeyDown={(event) => {
-          if (event.code === "Space") {
-            event.preventDefault();
-            if (!event.repeat) void open();
-          }
-        }}
-        onKeyUp={(event) => {
-          if (event.code === "Space") event.preventDefault();
-        }}
         aria-label={`View ${filename}`}
         aria-haspopup="dialog"
       >
@@ -239,16 +246,11 @@ export function PhotoCard({
           </span>
         )}
       </button>
+      {gridControl}
       <dialog
         className="collection-dialog photo-view-dialog"
         ref={dialog}
         aria-labelledby={id}
-        onKeyDown={(event) => {
-          if (event.code === "Space") {
-            event.preventDefault();
-            if (!event.repeat) dialog.current?.close();
-          }
-        }}
         onClose={() => {
           generation.current++;
           setDisplayed(null);
@@ -257,7 +259,26 @@ export function PhotoCard({
         }}
       >
         <h2 id={id}>{filename}</h2>
-        <div className="photo-view-stage">
+        <div
+          className="photo-view-stage"
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            touch.current =
+              e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+          }}
+          onTouchCancel={() => {
+            touch.current = null;
+          }}
+          onTouchEnd={(e) => {
+            const start = touch.current;
+            touch.current = null;
+            if (!start || e.touches.length) return;
+            const dx = e.changedTouches[0].clientX - start.x,
+              dy = e.changedTouches[0].clientY - start.y;
+            if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy))
+              onSwipeDecision(dx > 0 ? "SELECTED" : "REJECTED");
+          }}
+        >
           {displayed && (
             <img
               src={displayed.view.url}
@@ -278,6 +299,7 @@ export function PhotoCard({
             {error} The available image stays visible.
           </p>
         )}
+        {reviewControls}
         <div className="dialog-actions">
           <button
             type="button"

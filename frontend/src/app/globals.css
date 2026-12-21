@@ -724,7 +724,7 @@ footer {
 }
 
 .photo-upload-progress { width: 100%; accent-color: #c7f59a; }
-/* Distribute every row's available width in proportion to its photos. */
+/* Distribute each complete row's available width in proportion to its photos. */
 .photo-grid {
   --photo-row-height: 200px;
   display: flex;
@@ -735,6 +735,10 @@ footer {
   margin: 0;
   list-style: none;
 }
+.grid-density { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.grid-density input { accent-color: #c7f59a; }
+/* Let a sparse final row keep its chosen density. Nearly full rows justify. */
+.photo-grid::after { content: ""; flex: 9999 1 18%; }
 .photo-card {
   flex: var(--photo-ratio) 1 calc(var(--photo-ratio) * var(--photo-row-height));
   min-width: 0;
@@ -765,13 +769,17 @@ footer {
 
 /* A definite viewport-bounded height lets the image shrink after title/footer
    space is reserved. Large natural image dimensions must never size the dialog. */
+html:has(.photo-view-dialog[open]) { overflow: hidden; }
 .photo-view-dialog {
   position: fixed;
   inset: 0;
-  width: min(1200px, calc(100vw - 24px));
-  height: min(900px, calc(100dvh - 24px));
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
   padding: clamp(12px, 2vw, 24px);
   overflow: hidden;
 }
@@ -815,3 +823,10 @@ footer {
 }
 .photo-upload-queue small, .photo-upload-queue progress { grid-column: 1 / -1; }
 .photo-upload-queue button { justify-self: start; text-decoration: underline; }
+
+.cull-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cull-controls button, .cull-controls select { border: 1px solid #52634f; border-radius: 6px; background: #171e19; padding: 5px 10px; color: inherit; }
+.cull-controls button:disabled { opacity: .55; }
+.cull-check { display: flex; align-items: center; gap: 5px; }
+.photo-view-stage { touch-action: pan-y pinch-zoom; }
+.photo-view-dialog [role=status]:empty { display: none; }

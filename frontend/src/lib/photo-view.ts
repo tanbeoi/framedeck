@@ -15,7 +15,12 @@ export function freshView(view?: PhotoView | null): view is PhotoView {
 // Reuse completed load/decode results only within their signed lifetime.
 const images = new Map<
   string,
-  { view: PhotoView; promise: Promise<void>; promote?: () => void }
+  {
+    view: PhotoView;
+    promise: Promise<void>;
+    decoded?: boolean;
+    promote?: () => void;
+  }
 >();
 const waiting: (() => void)[] = [];
 let active = 0;
@@ -52,7 +57,11 @@ export function loadPhotoView(
         if (error) {
           images.delete(view.url);
           reject(error);
-        } else resolve();
+        } else {
+          const entry = images.get(view.url);
+          if (entry) entry.decoded = true;
+          resolve();
+        }
         pump();
       };
       const timeout = setTimeout(() => {
@@ -87,4 +96,8 @@ export function loadPhotoView(
 
 export function warmPhotoView(view?: PhotoView | null) {
   if (freshView(view)) void loadPhotoView(view, "low").catch(() => {});
+}
+
+export function isDecoded(view?: PhotoView) {
+  return freshView(view) && images.get(view.url)?.decoded === true;
 }

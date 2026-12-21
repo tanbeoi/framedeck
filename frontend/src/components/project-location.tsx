@@ -5,7 +5,7 @@ import {
   CreateCollectionButton,
   DeleteCollectionButton,
 } from "@/components/collection-controls";
-import { PhotoCard } from "@/components/photo-card";
+import { PhotographerPhotos } from "@/components/photographer-photos";
 import type { PhotoViews, PhotoViewType } from "@/lib/photo-view";
 import { signedViewUrl, viewExpiry } from "@/server/uploads/storage";
 import { UploadPhotoButton } from "@/components/upload-photo-button";
@@ -223,33 +223,22 @@ export async function ProjectLocation({
           </div>
           {photos.error ? (
             <ListError href={currentUrl} label="Photos" />
-          ) : photos.data?.length ? (
-            <ul className="photo-grid">
-              {photos.data.map((photo, index) => (
-                <PhotoCard
-                  key={photo.id}
-                  projectId={projectId}
-                  photoId={photo.id}
-                  filename={photo.original_filename}
-                  views={views.get(photo.id) ?? {}}
-                  nearbyPreviews={[
-                    photos.data[index - 1],
-                    photos.data[index + 1],
-                  ].flatMap((neighbor) => {
-                    const preview = neighbor && views.get(neighbor.id)?.PREVIEW;
-                    return preview ? [preview] : [];
-                  })}
-                />
-              ))}
-            </ul>
           ) : (
-            <div className="empty-state">
-              <h3>No photos here yet</h3>
-              <p>
-                Use Upload photo to add an image here, or create a folder to
-                organise this location.
-              </p>
-            </div>
+            <PhotographerPhotos
+              key={folderId ?? projectId}
+              projectId={projectId}
+              folderId={folderId ?? null}
+              photos={photos.data.map((photo) => ({
+                id: photo.id,
+                filename: photo.original_filename,
+                views: views.get(photo.id) ?? {},
+                status: photo.is_hidden_from_clients
+                  ? "REJECTED"
+                  : photo.photographer_selected
+                    ? "SELECTED"
+                    : "UNREVIEWED",
+              }))}
+            />
           )}
         </section>
       </main>
