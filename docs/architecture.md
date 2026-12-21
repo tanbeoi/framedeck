@@ -1,6 +1,6 @@
 # FrameDeck architecture
 
-Product authority: [18 December master brief](product-brief.md). Project is the root folder.
+Product authority: [20 December master brief](product-brief.md). Project is the root folder.
 This supersedes the interim gallery model and the old no-originals policy.
 
 ## Application and responsibilities
@@ -95,11 +95,11 @@ A private upload reservation supplies stable retry IDs and tracks cancelled/expi
 Downloads use the retained MASTER or ORIGINAL; clients cannot choose or recover an unstored original. RAW downloads are JPEG masters, not the 1920px preview.
 Image Lab supports local PNG/WebP/HEIC too; they produce JPEG masters in either batch mode.
 RAW previews inherit missing container orientation through an EXIF metadata copy, preserving compressed JPEG pixels. Otherwise small embedded JPEG bytes are unchanged. JPEG Original mode always uses the original File, never a canvas export.
-The current viewer progressively shows cached THUMBNAIL, decoded PREVIEW, then the retained MASTER/ORIGINAL. The owned page supplies signed URLs up front; expired grants renew through the protected endpoint. Private two-minute browser caching stays within the three-minute signed lifetime. Intent/adjacent-preview preloads share a bounded queue with two active loads, and never preload full-quality files. Space opens/closes and Escape closes.
+The current viewer uses the cached PREVIEW when available, falls back to the thumbnail, and upgrades to the retained MASTER/ORIGINAL once decoded. The owned page supplies signed URLs up front; expired grants renew through the protected endpoint. Private two-minute browser caching stays within the three-minute signed lifetime. Intent/adjacent-preview preloads share a bounded queue with two active loads, and never preload full-quality files. Click opens the full-screen viewer and Escape closes it.
 
-The photo grid uses justified rows with narrow gutters. Every row fills the available width, including the final row. Thumbnails preserve image proportions and filenames serve as accessible button labels. The viewer reserves title/control space within the viewport and contains the entire image, including portrait and panoramic photos.
+The photo grid uses justified rows with narrow gutters. Complete rows fill the available width. A sparse final row keeps its target density. Thumbnails preserve image proportions and filenames serve as accessible button labels. The viewer reserves title/control space within the viewport and contains the entire image, including portrait and panoramic photos.
 
-Remaining Quick Look navigation, grid density controls, folder-scoped culling/review and delivery follow the
+Reviewer proofing and delivery follow the
 brief. Review auto-advance and large ZIP strategy before implementing them.
 Do not stream multi-GB archives through a Next.js function by default.
 
@@ -107,9 +107,8 @@ Do not stream multi-GB archives through a Next.js function by default.
 
 Folders with photos, children or target share links cannot currently be deleted.
 Project deletion uses owner-verified `delete_empty_project`, refusing any project
-with photos and cascading its empty folders. Permanent photo deletion must later
-remove R2 objects as well as records; swipe rejection never deletes.
+with photos and cascading its empty folders. Photographer culling keeps selections and hidden status on the photo. The rejected filter and every bulk action operate on the opened location. Confirmed deletion checks the owner, location, and expected decision for every photo in one transaction, saves verified R2 keys in a private cleanup job, and cascades related rows. The server deletes the objects and acknowledges the job. Operators can retry outstanding jobs with `npm run uploads:cleanup` from frontend/. Swipe rejection only updates the decision.
 
 Historical migrations are immutable. New migrations add guarded deletion and
 17 December model changes and 18 December upload-quality support, preserving IDs and locations. See [database setup](../supabase/README.md).
-All seven migrations, including the additive verified-upload migration, are applied to the linked Supabase project. Local tests use disposable data.
+The first seven migrations are applied to the linked Supabase project. Migration eight adds photographer culling and awaits hosted application. Local tests use disposable data.

@@ -66,8 +66,7 @@ reviewers have no direct table access. Folder targets/tokens are immutable;
 revocation and expiry remain editable by the owner.
 
 Folders containing photos, child folders or target share links cannot be deleted.
-The safe project RPC deletes only projects without photos. Future permanent photo
-deletion must also remove R2 objects; a SQL cascade alone cannot do that.
+The safe project RPC deletes only projects without photos. Photographer photo deletion uses a private R2 cleanup queue alongside the database cascade.
 
 ## Reviewer RPC contract for future Route Handlers
 
@@ -108,6 +107,8 @@ psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000100_guarded_project
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217000200_project_root_product_model.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000100_upload_quality_and_master.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000200_verified_photo_uploads.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261220000100_photographer_culling.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/photographer_culling.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/access.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/collection_deletion.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/product_model.sql
@@ -137,3 +138,5 @@ need integration validation; a local mock or SQL stub is not the hosted stack.
 ## Verified upload persistence
 
 Migration `20261218000200_verified_photo_uploads.sql` adds private upload reservations and service-only start/get/finish/cancel/cleanup RPCs. Finalisation creates the photo and all three assets in one transaction, rechecks ownership and folder membership, and is idempotent. Server object verification must precede finalisation. No existing photos or object keys are rewritten. See [upload setup](../docs/uploads.md).
+
+Migration `20261220000100_photographer_culling.sql` is required for photographer culling. It has been tested locally. Apply it before running the updated workspace against a hosted database. The existing cleanup command also retries pending photo deletion jobs.

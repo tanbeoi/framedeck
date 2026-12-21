@@ -1,6 +1,6 @@
 # FrameDeck development checklist
 
-Source of truth: [18 December master product brief](product-brief.md). Project is the
+Source of truth: [20 December master product brief](product-brief.md). Project is the
 root folder. Per-batch Optimised/Original determines retained JPEG quality; RAW originals are never stored.
 
 | Done | Step | Who / acceptance |
@@ -17,10 +17,11 @@ root folder. Per-batch Optimised/Original determines retained JPEG quality; RAW 
 | [x] | Add upload photo control | Button/dialog on roots and folders, quality selection, processing and upload progress |
 | [x] | Upload multiple photos | One quality setting per batch, per-file progress, independent failures and retries |
 | [ ] | Validate one persistent upload on your device | Together: private R2, signed direct upload, object verification, save metadata, retry/cleanup; honour per-batch quality, verify all three assets, never upload RAW |
-| [x] | Progressive photo viewing | Cached thumbnail immediately, decoded preview then retained full quality; intent/nearby preloading, Space/Escape and expired grants tested |
+| [x] | Progressive photo viewing | Cached thumbnail immediately, decoded preview then retained full quality; intent/nearby preloading, Enter/Escape and expired grants tested |
 | [x] | Uncropped photo grid and fit-to-screen viewer | Justified rows preserve proportions; portrait, landscape and panorama images fit desktop/mobile screens without viewer scrolling |
-| [ ] | Grid density and remaining Quick Look navigation | Adjustable thumbnail size and arrow navigation; test root/folder scope and slow phones together |
-| [ ] | Photographer culling | Together: selected/rejected filters, hide/restore, undo and confirmed deletion with R2 cleanup; immediate photos only |
+| [x] | Desktop grid density and progressive full-screen viewing | Command-scroll or thumbnail-size slider; zoom in beyond maximum to open the central visible photo |
+| [x] | Implement photographer culling | Visible/selected/rejected filters, restore, undo, confirmed single/bulk deletion and retryable R2 cleanup. Tested locally. |
+| [ ] | Validate hosted culling | Apply the culling migration and test with disposable photos at root and in a folder. |
 | [ ] | Share project or folder | Together: link hashing/revocation, name entry, session cookie, current descendant/visibility checks on all reads and writes |
 | [ ] | Reviewer proofing | AI handles gestures/UI; implement SELECTED/REJECTED/UNREVIEWED persistence and comments together; never modify another session |
 | [ ] | Results and delivery | Private per-reviewer picks/comments, filename export, retained MASTER or ORIGINAL downloads; agree large ZIP strategy first |
@@ -32,7 +33,7 @@ AI can handle repetitive UI, docs and regression automation. Learn and review
 schema relationships, ownership/RLS, sessions, upload verification, culling and
 selection logic together. No new framework or backend deployment is needed.
 
-V1.1: pinch/drag selection, transitions, long-press previews, comparison and
+V1.1: pinch/drag selection, transitions, comparison and
 folder drag-and-drop. Future: versions, Lightroom/Google Drive, grade voting.
 Mandatory reviewer accounts, original RAW storage and a RAW editing engine are
 outside the current plan.

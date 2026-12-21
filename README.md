@@ -2,8 +2,8 @@
 
 Mobile-first photo proofing for photographers and clients.
 
-The current product source of truth is [the 18 December master product brief](docs/product-brief.md),
-with its original DOCX saved in `docs/source/`. It supersedes earlier product notes.
+The current product source of truth is [the 20 December master product brief](docs/product-brief.md),
+with its original DOCX at the repository root. It supersedes earlier product notes.
 
 ## Stack
 
@@ -70,4 +70,4 @@ exact input bytes. Every photo also gets PREVIEW and THUMBNAIL. Clients download
 whichever file was retained. RAW sensor files never leave the browser.
 
 Image Lab tests processing locally with up to five files per batch. The workspace Upload photos dialog saves the selected files one at a time to private R2. Projects act as root folders with photos and nested folders;
-see [folder management](docs/folders.md). The seven migrations, including verified-upload persistence, are applied to the linked Supabase project. See [upload setup](docs/uploads.md).
+see [folder management](docs/folders.md). The first seven migrations are applied to the linked Supabase project. Apply the eighth migration for photographer culling before running the updated workspace. See [upload setup](docs/uploads.md).

@@ -1,6 +1,6 @@
-# FrameDeck master product brief — 18 December 2026
+# FrameDeck master product brief — 20 December 2026
 
-Current source of truth. [Original DOCX](source/FrameDeck_Project_Master_Brief_2026-12-18.docx). Supersedes earlier briefs.
+Current source of truth. [Original DOCX](../FrameDeck_Master_Project_Brief_20Dec.docx). Supersedes earlier briefs.
 
 FrameDeck
 
@@ -29,7 +29,7 @@ At upload, the photographer chooses Optimised (default) or Original for the batc
 | Image asset | Max. long edge | JPEG quality | Purpose |
 | --- | --- | --- | --- |
 | MASTER | 4000 px | 90%* | Full-quality view and download |
-| PREVIEW | 1920 px | 85% | Swiping and quick preview |
+| PREVIEW | 1920 px | 85% | Temporary full-screen loading image |
 | THUMBNAIL | 320 px | 75% | Folder grid |
 | ORIGINAL | Unchanged | Unchanged | Original JPEG download |
 
@@ -57,7 +57,7 @@ Use justified rows to preserve image composition and ordering rather than square
 
 Folder view: Show immediate folders as navigation items and photos in an adjustable justified grid. Tap a folder to open it; tap a photo for full-screen review. Swipe, bulk actions and filters affect only photos in the opened location, never nested folders. Root photos follow the same rules.
 
-Quick Look: Space opens/closes preview, Escape closes, arrows navigate. Show the cached thumbnail immediately, then the sharper PREVIEW. Per the latest viewing clarification, automatically upgrade an opened image to its retained MASTER or ORIGINAL after the preview has decoded and painted. Never preload full-quality files for the grid or neighboring photos.
+Progressive full-screen viewing: Open a photo by clicking it or zooming beyond the largest grid size with Command-scroll. Show a cached PREVIEW immediately when available, with the thumbnail as fallback. Escape returns to the grid. Per the latest viewing clarification, automatically upgrade an opened image to its retained MASTER or ORIGINAL after the preview has decoded and painted. Never preload full-quality files for the grid or neighboring photos.
 
 Performance: Lazy-load thumbnails, cache authorised assets, preload nearby previews and limit concurrency. Test on phones and slow networks.
 
@@ -73,7 +73,7 @@ Deletion: Only photographers can permanently delete photos individually or in bu
 
 Foundation: Auth, projects, nested folders (create, rename, move, delete), per-batch upload quality, local JPEG/RAW processing, direct R2 upload with progress/retries, metadata and scoped share links. Clients enter a name; selections and comments remain reviewer-specific.
 
-Review: Folder-scoped swipes and buttons, undo/restore, filtered views, bulk tap/click selection, justified grid, density adjustment and Quick Look; photographer culling and confirmed deletion.
+Review: Folder-scoped swipes and buttons, undo/restore, filtered views, bulk tap/click selection, justified grid, density adjustment and progressive full-screen viewing; photographer culling and confirmed deletion.
 
 Results and delivery: Per-reviewer picks/comments and selected filename export. Individual and bulk downloads use the retained MASTER or ORIGINAL for each photo; RAW downloads are JPEG only. Clearly label actual download quality. No client-side option can recover an unstored original.
 
@@ -81,7 +81,7 @@ Bulk download: Aim for one ZIP with file count/progress. Validate large ZIPs and
 
 ### V1.1 — Experience polish
 
-Pinch density control, drag-to-select photos, smooth full-screen transitions, mobile long-press and desktop click-and-hold preview, animations, image comparison and drag-and-drop folder management. Preserve normal scrolling and accessibility.
+Pinch density control, drag-to-select photos, smooth full-screen transitions, animations, image comparison and drag-and-drop folder management. Preserve normal scrolling and accessibility.
 
 ### Future implementation bank
 
@@ -89,7 +89,7 @@ Edited photo version stacking, voting on preferred colour grades and side-by-sid
 
 ### Build sequence and acceptance checks
 
-1. Foundation and upload → 2. Folder navigation and Quick Look → 3. Photographer culling and client review → 4. Results, downloads and testing.
+1. Foundation and upload → 2. Folder navigation and progressive full-screen viewing → 3. Photographer culling and client review → 4. Results, downloads and testing.
 
 Verify: Mixed JPEG/RAW inputs work in both upload modes; optimised JPEGs and RAW masters obey the long-edge limit; original-quality JPEG bytes remain intact. RAW originals never reach R2. Verify derivative dimensions, filenames, actual asset sizes and correct downloads in mixed batches. Prevent folder cycles and cross-project references. Check nested share scope after moves, hidden-photo access, owner-only delete, folder-scoped actions, uncropped photos, reviewer isolation, accurate exports and complete downloads.
 

@@ -2,14 +2,14 @@
 
 ## Product source of truth
 
-- Follow docs/product-brief.md and docs/source/FrameDeck_Project_Master_Brief_2026-12-18.docx over older product notes.
+- Follow docs/product-brief.md and FrameDeck_Master_Project_Brief_20Dec.docx over older product notes.
 - Project is the root folder: allow photos at root and arbitrary nested folders. There is no Gallery entity or folder type.
 - Views, filters, swipes and bulk actions affect immediate photos in the opened location only. Sharing can include descendants, but navigation must not flatten them.
 - Photographer chooses Optimised (default) or Original per upload batch. Only JPEG honours Original; RAW/PNG/WebP/HEIC resolve to Optimised. Clients download the retained file and cannot change quality.
 - Require PREVIEW, THUMBNAIL and exactly one downloadable MASTER (4000px/90%) or ORIGINAL (JPEG, exact input bytes). Never store RAW originals.
 - Photographer hiding/culling and reviewer UNREVIEWED/SELECTED/REJECTED remain required.
 - Old KEEP/MUST_HAVE enums and the no-originals policy are legacy; do not build new features around them.
-- Current approved step is sequential batch photo uploads at project root or in a folder: private R2, verified assets, atomic metadata saving and progressive signed viewing (cached thumbnail → PREVIEW → retained MASTER/ORIGINAL after opening). Preload nearby previews only, never full-quality grid assets. Culling, gestures and ZIP implementation remain separate steps to build together.
+- Current approved step is sequential batch photo uploads at project root or in a folder: private R2, verified assets, atomic metadata saving and desktop grid density with progressive full-screen viewing (cached PREVIEW or thumbnail fallback, then decoded MASTER/ORIGINAL). Preload nearby previews only, never full-quality grid assets. Photographer culling uses the existing viewer. Rejecting is reversible; permanent deletion requires confirmation and a durable storage cleanup job. Client review and ZIP delivery are subsequent steps.
 
 ## Architecture
 
