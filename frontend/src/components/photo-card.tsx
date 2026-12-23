@@ -33,9 +33,13 @@ export function PhotoCard({
   reviewBusy,
   bulkMarked,
   onToggleBulk,
+  onOpen,
   headerControl,
   reviewControls,
   onSwipeDecision,
+  canGoPrevious,
+  canGoNext,
+  onNavigate,
 }: {
   projectId: string;
   photoId: string;
@@ -47,8 +51,16 @@ export function PhotoCard({
   reviewBusy: boolean;
   bulkMarked?: boolean;
   onToggleBulk: () => void;
+  onOpen: () => void;
   headerControl: ReactNode;
   reviewControls: ReactNode;
+  canGoPrevious: boolean;
+  canGoNext: boolean;
+  onNavigate: (
+    direction: -1 | 1,
+    dialog: HTMLDialogElement,
+    fromWheel?: boolean,
+  ) => void;
   onSwipeDecision: (
     decision: "REJECTED" | "SELECTED",
     dialog: HTMLDialogElement,
@@ -148,6 +160,7 @@ export function PhotoCard({
     nearbyPreviews.forEach(warmPhotoView);
   }
   async function open() {
+    onOpen();
     const current = ++generation.current;
     const active = () =>
       generation.current === current && !!dialog.current?.open;
@@ -284,13 +297,13 @@ export function PhotoCard({
             data-decision={decision}
             aria-hidden="true"
           >
-            {decision === "SELECTED" ? "✓" : "×"}
+            {decision === "SELECTED" ? "★" : "×"}
           </span>
         )}
       </button>
       {decision !== "UNREVIEWED" && (
         <span id={`${id}-decision`} hidden>
-          {decision === "SELECTED" ? "Selected" : "Rejected"}
+          {decision === "SELECTED" ? "Photographer's pick" : "Hidden"}
         </span>
       )}
       <dialog
@@ -306,6 +319,12 @@ export function PhotoCard({
             event.shiftKey
           )
             return;
+          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            if (!event.repeat)
+              onNavigate(event.key === "ArrowUp" ? -1 : 1, event.currentTarget);
+            return;
+          }
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
           if (!event.repeat)
@@ -329,6 +348,14 @@ export function PhotoCard({
         </div>
         <div
           className="photo-view-stage"
+          onWheel={(event) => {
+            if (
+              !event.ctrlKey &&
+              Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
+              dialog.current
+            )
+              onNavigate(event.deltaY > 0 ? 1 : -1, dialog.current, true);
+          }}
           onTouchStart={(event) => {
             const finger = event.touches[0];
             touch.current =
@@ -358,6 +385,15 @@ export function PhotoCard({
             const dx = event.changedTouches[0].clientX - start.x;
             const dy = event.changedTouches[0].clientY - start.y;
             const currentDialog = dialog.current;
+            if (
+              currentDialog &&
+              start.axis === "vertical" &&
+              Math.abs(dy) >= 60 &&
+              Math.abs(dy) > Math.abs(dx)
+            ) {
+              onNavigate(dy < 0 ? 1 : -1, currentDialog);
+              return;
+            }
             const threshold = Math.min(
               110,
               Math.max(60, event.currentTarget.clientWidth * 0.2),
@@ -382,6 +418,16 @@ export function PhotoCard({
             });
           }}
         >
+          {decision === "SELECTED" && (
+            <span
+              className="photo-view-pick-mark"
+              role="img"
+              aria-label="Photographer's pick"
+              title="Photographer's pick"
+            >
+              ★
+            </span>
+          )}
           {displayed && (
             <img
               className="photo-view-front"
@@ -426,6 +472,57 @@ export function PhotoCard({
             {error} The available image stays visible.
           </p>
         )}
+        <div
+          className="photo-view-navigation"
+          role="group"
+          aria-label="Photo navigation"
+        >
+          <button
+            type="button"
+            disabled={!canGoPrevious || reviewBusy}
+            aria-keyshortcuts="ArrowUp"
+            onClick={() => dialog.current && onNavigate(-1, dialog.current)}
+          >
+            <span className="photo-view-arrow" aria-hidden="true">
+              ↑
+            </span>{" "}
+            Previous
+          </button>
+          <button
+            type="button"
+            disabled={!canGoNext || reviewBusy}
+            aria-keyshortcuts="ArrowDown"
+            onClick={() => dialog.current && onNavigate(1, dialog.current)}
+          >
+            <span className="photo-view-arrow" aria-hidden="true">
+              ↓
+            </span>{" "}
+            Next
+          </button>
+          <div className="photo-view-guide">
+            <span className="photo-view-key-hint">
+              <span className="photo-view-guide-item">
+                <kbd>↑</kbd>
+                <kbd>↓</kbd> or scroll to browse
+              </span>
+            </span>
+            <span className="photo-view-touch-hint">
+              <span className="photo-view-guide-label">Swipe</span>
+              <span className="photo-view-guide-item">
+                <span className="photo-view-arrow">↑</span> Next
+              </span>
+              <span className="photo-view-guide-item">
+                <span className="photo-view-arrow">↓</span> Previous
+              </span>
+            </span>
+            <span className="photo-view-guide-item">
+              <span className="photo-view-arrow">←</span> Hide
+            </span>
+            <span className="photo-view-guide-item">
+              <span className="photo-view-arrow">→</span> Pick
+            </span>
+          </div>
+        </div>
         <div className="photo-view-toolbar">
           {reviewControls}
           <div className="photo-view-secondary">

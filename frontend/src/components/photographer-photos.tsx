@@ -8,7 +8,7 @@ import { PhotoGrid } from "./photo-grid";
 import { PhotoCard } from "./photo-card";
 
 type Photo = CullItem & { filename: string; views: PhotoViews };
-type Filter = "All" | "Undecided" | "Selected" | "Rejected";
+type Filter = "All" | "Undecided" | "Photographer's picks" | "Hidden";
 
 export function PhotographerPhotos({
   projectId,
@@ -22,14 +22,18 @@ export function PhotographerPhotos({
   const [filter, setFilter] = useState<Filter>("All");
   const [manage, setManage] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
-  const [undo, setUndo] = useState<{
-    item: CullItem;
-    previous: Decision;
-  } | null>(null);
+  const [history, setHistory] = useState<
+    {
+      item: CullItem;
+      previous: Decision;
+    }[]
+  >([]);
+  const undo = history.at(-1);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const lock = useRef(false);
+  const lastWheel = useRef(0);
   const gridUndo = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     function handleUndo(event: KeyboardEvent) {
@@ -66,8 +70,8 @@ export function PhotographerPhotos({
   const busy = saving || refreshing;
   const decisionByFilter = {
     Undecided: "UNREVIEWED",
-    Selected: "SELECTED",
-    Rejected: "REJECTED",
+    "Photographer's picks": "SELECTED",
+    Hidden: "REJECTED",
   };
   const visible =
     filter === "All"
@@ -114,26 +118,32 @@ export function PhotographerPhotos({
             ? "Photos removed. Storage cleanup is pending."
             : "Photos permanently deleted.",
         );
-        setUndo(null);
+        const deleted = new Set(targets.map((photo) => photo.id));
+        setHistory((entries) =>
+          entries.filter(({ item }) => !deleted.has(item.id)),
+        );
       } else {
-        setUndo(
+        setHistory((entries) =>
           isUndo
-            ? null
-            : {
-                item: { id: targets[0].id, status: action },
-                previous: targets[0].status,
-              },
+            ? entries.slice(0, -1)
+            : [
+                ...entries,
+                {
+                  item: { id: targets[0].id, status: action },
+                  previous: targets[0].status,
+                },
+              ],
         );
         setMessage(
           isUndo
             ? "Decision undone."
             : action === "REJECTED"
-              ? "Photo rejected and hidden from clients."
+              ? "Photo hidden from clients."
               : action === "SELECTED"
-                ? "Photo selected."
+                ? "Photographer's pick saved."
                 : targets[0].status === "SELECTED"
-                  ? "Photo unselected."
-                  : "Photo restored.",
+                  ? "Photographer's pick removed."
+                  : "Photo visible to clients again.",
         );
       }
       await afterSave?.();
@@ -333,8 +343,8 @@ export function PhotographerPhotos({
           >
             <option>All</option>
             <option>Undecided</option>
-            <option>Selected</option>
-            <option>Rejected</option>
+            <option>Photographer&apos;s picks</option>
+            <option>Hidden</option>
           </select>
         </label>
         <button
@@ -355,9 +365,9 @@ export function PhotographerPhotos({
             Delete marked ({bulk.length})
           </button>
         )}
-        {filter === "Rejected" && visible.length > 0 && (
+        {filter === "Hidden" && visible.length > 0 && (
           <button disabled={busy} onClick={() => void act("DELETE", visible)}>
-            Delete all rejected ({visible.length})
+            Delete all hidden ({visible.length})
           </button>
         )}
         {undoButton}
@@ -366,11 +376,7 @@ export function PhotographerPhotos({
       {!visible.length && (
         <p>No {filter.toLowerCase()} photos in this location.</p>
       )}
-      <PhotoGrid
-        manage={manage}
-        markedIds={checked}
-        onMark={setChecked}
-      >
+      <PhotoGrid manage={manage} markedIds={checked} onMark={setChecked}>
         {visible.map((p, i) => (
           <PhotoCard
             key={p.id}
@@ -380,6 +386,7 @@ export function PhotographerPhotos({
             views={p.views}
             decision={p.status}
             reviewBusy={busy}
+            onOpen={() => setMessage("")}
             headerControl={
               <button
                 className="photo-view-undo"
@@ -396,6 +403,26 @@ export function PhotographerPhotos({
                 <span className="photo-view-undo-icon" aria-hidden="true" />
               </button>
             }
+            canGoPrevious={i > 0}
+            canGoNext={i < visible.length - 1}
+            onNavigate={(direction, dialog, fromWheel) => {
+              const next = visible[i + direction];
+              if (fromWheel) {
+                const now = performance.now();
+                const continuing = now - lastWheel.current < 220;
+                lastWheel.current = now;
+                if (continuing) return;
+              }
+              if (!next || busy || lock.current || !dialog.open) return;
+              const button = dialog
+                .closest(".photo-grid")
+                ?.querySelector<HTMLButtonElement>(
+                  `[data-photo-id="${CSS.escape(next.id)}"] .photo-open`,
+                );
+              if (!button) return;
+              dialog.close();
+              button.click();
+            }}
             nextPreview={
               visible[i + 1]?.views.PREVIEW ?? visible[i + 1]?.views.THUMBNAIL
             }
@@ -419,6 +446,27 @@ export function PhotographerPhotos({
                   {message}
                 </p>
                 <div className="photo-review-decisions">
+                  {p.status === "REJECTED" ? (
+                    <button
+                      disabled={busy}
+                      onClick={() => void act("UNREVIEWED", [p])}
+                    >
+                      Unhide
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      aria-keyshortcuts="ArrowLeft"
+                      onClick={(event) => {
+                        const dialog = event.currentTarget.closest("dialog");
+                        if (dialog)
+                          void decide("REJECTED", p, visible[i + 1], dialog);
+                      }}
+                    >
+                      <kbd aria-hidden="true">←</kbd>
+                      Hide
+                    </button>
+                  )}
                   <button
                     className="photo-review-select"
                     aria-keyshortcuts={
@@ -435,30 +483,9 @@ export function PhotographerPhotos({
                         void decide("SELECTED", p, visible[i + 1], dialog);
                     }}
                   >
-                    {p.status === "SELECTED" ? "Unselect" : "Select"}
+                    {p.status === "SELECTED" ? "Unpick" : "Pick"}
                     {p.status !== "SELECTED" && <kbd aria-hidden="true">→</kbd>}
                   </button>
-                  {p.status === "REJECTED" ? (
-                    <button
-                      disabled={busy}
-                      onClick={() => void act("UNREVIEWED", [p])}
-                    >
-                      Unreject
-                    </button>
-                  ) : (
-                    <button
-                      disabled={busy}
-                      aria-keyshortcuts="ArrowLeft"
-                      onClick={(event) => {
-                        const dialog = event.currentTarget.closest("dialog");
-                        if (dialog)
-                          void decide("REJECTED", p, visible[i + 1], dialog);
-                      }}
-                    >
-                      <kbd aria-hidden="true">←</kbd>
-                      Reject
-                    </button>
-                  )}
                 </div>
                 <div className="photo-review-danger">
                   <button

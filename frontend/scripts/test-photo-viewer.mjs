@@ -521,6 +521,12 @@ export async function testPhotoViewer({
         `document.querySelector('dialog[open] .photo-view-heading .photo-view-undo').disabled`,
       ),
     );
+    assert.deepEqual(
+      await js(
+        `[...document.querySelectorAll('dialog[open] .photo-review-decisions button')].map(button => button.innerText.replace(/[←→]/g, '').trim())`,
+      ),
+      ["Hide", "Pick"],
+    );
     assert.equal(
       await js("document.querySelector('.cull-controls select').value"),
       "All",
@@ -528,6 +534,18 @@ export async function testPhotoViewer({
     const nextPhoto = await js(
       `document.querySelector('${portraitSelector}').closest('li').nextElementSibling.dataset.photoId`,
     );
+    const beforeNavigation = await js("window.cullStarts");
+    await key("ArrowDown", "ArrowDown");
+    await wait(`document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`);
+    const stageCenter = await js(`(() => {
+      const rect = document.querySelector('dialog[open] .photo-view-stage').getBoundingClientRect();
+      return {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
+    })()`);
+    await call("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [stageCenter]});
+    await call("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{...stageCenter, y: stageCenter.y + 80}]});
+    await call("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+    await wait(`document.querySelector('dialog[open] h2')?.textContent === 'Portrait.jpg'`);
+    assert.equal(await js("window.cullStarts"), beforeNavigation);
     const swipe = async (direction, distance = 120) => {
       const point = await js(`(() => {
         const rect = document.querySelector('dialog[open] .photo-view-stage').getBoundingClientRect();
@@ -624,12 +642,37 @@ export async function testPhotoViewer({
       /translateX\(100vw\)/,
     );
     await wait(
-      `document.querySelector('${portraitSelector} [data-decision=SELECTED]')?.textContent.trim()==='✓'`,
+      `document.querySelector('${portraitSelector} [data-decision=SELECTED]')?.textContent.trim()==='★'`,
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-review-message')?.textContent.trim()`,
+      ),
+      "",
+    );
+    await js(
+      `{const filter=document.querySelector('.cull-controls select'); filter.value="Photographer's picks";filter.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    );
+    await wait(`!!document.querySelector('${portraitSelector}')`);
+    await js(
+      `{const filter=document.querySelector('.cull-controls select'); filter.value='All';filter.dispatchEvent(new Event('change',{bubbles:true}));}`,
     );
     await key("Escape", "Escape");
     await js(`document.querySelector('${portraitSelector}').click()`);
     await wait(
-      `document.querySelector('dialog[open] .photo-review-select')?.textContent.includes('Unselect')`,
+      `document.querySelector('dialog[open] .photo-review-select')?.textContent.includes('Unpick')`,
+    );
+    assert.deepEqual(
+      await js(
+        `[...document.querySelectorAll('dialog[open] .photo-review-decisions button')].map(button => button.innerText.replace(/[←→]/g, '').trim())`,
+      ),
+      ["Hide", "Unpick"],
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-pick-mark')?.getAttribute('aria-label')`,
+      ),
+      "Photographer's pick",
     );
     const savedSelectionRequests = await js("window.cullStarts");
     await swipe(1);
@@ -664,17 +707,17 @@ export async function testPhotoViewer({
     await wait(
       `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] .photo-review-select').disabled`,
     );
-    await activate("dialog[open]", "Select");
+    await activate("dialog[open]", "Pick");
     await wait(
       `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
     );
     await key("Escape", "Escape");
     await js(`document.querySelector('${portraitSelector}').click()`);
-    await activate("dialog[open]", "Unselect");
+    await activate("dialog[open]", "Unpick");
     await wait(
       `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] .photo-review-select').disabled`,
     );
-    await activate("dialog[open]", "Select");
+    await activate("dialog[open]", "Pick");
     await wait(
       `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
     );
@@ -715,17 +758,23 @@ export async function testPhotoViewer({
     await wait(
       `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && !document.querySelector('dialog[open] [aria-keyshortcuts=ArrowLeft]').disabled`,
     );
-    await activate("dialog[open]", "Reject");
+    await key("Escape", "Escape");
+    await activate(".location-photos > .cull-controls", "Undo last decision");
+    await wait(`!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('.cull-controls [aria-keyshortcuts]').disabled`);
+    await activate(".location-photos > .cull-controls", "Undo last decision");
+    await wait(`document.querySelector('${portraitSelector} [data-decision=SELECTED]') && !document.querySelector('.cull-controls [aria-keyshortcuts]').disabled`);
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await activate("dialog[open]", "Hide");
     await wait(
       `document.querySelector('${portraitSelector} [data-decision=REJECTED]')?.textContent.trim()==='×'`,
     );
     await key("Escape", "Escape");
     await js(`document.querySelector('${portraitSelector}').click()`);
-    await activate("dialog[open]", "Unreject");
+    await activate("dialog[open]", "Unhide");
     await wait(
       `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] [aria-keyshortcuts=ArrowLeft]')?.disabled`,
     );
-    await activate("dialog[open]", "Reject");
+    await activate("dialog[open]", "Hide");
     await wait(
       `document.querySelector('${portraitSelector} [data-decision=REJECTED]')`,
     );
@@ -737,25 +786,25 @@ export async function testPhotoViewer({
       `!document.querySelector('${portraitSelector}') && !!document.querySelector('.photo-open')`,
     );
     await js(
-      `const filter=document.querySelector('.cull-controls select'); filter.value='Rejected';filter.dispatchEvent(new Event('change',{bubbles:true}));`,
+      `const filter=document.querySelector('.cull-controls select'); filter.value='Hidden';filter.dispatchEvent(new Event('change',{bubbles:true}));`,
     );
     await wait(`!!document.querySelector('${portraitSelector}')`);
     await js(`window.confirm=()=>false`);
     await activate(
       ".location-photos > .cull-controls",
-      "Delete all rejected (1)",
+      "Delete all hidden (1)",
     );
     assert.ok(await js(`!!document.querySelector('${portraitSelector}')`));
     await js(`window.confirm=()=>true`);
     await activate(
       ".location-photos > .cull-controls",
-      "Delete all rejected (1)",
+      "Delete all hidden (1)",
     );
     await wait(
       `!document.querySelector('${portraitSelector}') && document.querySelector('.location-photos').innerText.includes('Photos permanently deleted.')`,
     );
     console.log(
-      "PASS live swipe tracking, next-photo peek, release-only save, failed-save fallback, undo, rejected filter, cancellation and confirmed storage cleanup",
+      "PASS live swipe tracking, next-photo peek, release-only save, failed-save fallback, undo, hidden filter, cancellation and confirmed storage cleanup",
     );
     await js(
       `{const filter=document.querySelector('.cull-controls select'); filter.value='All';filter.dispatchEvent(new Event('change',{bubbles:true}));}`,
