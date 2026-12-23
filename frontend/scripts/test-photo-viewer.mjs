@@ -108,7 +108,7 @@ export async function testPhotoViewer({
     };
     const wait = async (expression) => {
       for (let i = 0; i < 200; i++) {
-        if (await js(expression)) return;
+        if (await js(`Boolean((${expression}))`)) return;
         await delay(50);
       }
       throw Error(`Timeout: ${expression}`);
@@ -165,7 +165,21 @@ export async function testPhotoViewer({
       0,
       "Grid must not download full assets",
     );
-    await js(`document.querySelector('${card(photoId)}').click()`);
+    const touchPoint = await js(`(() => {
+      const button = document.querySelector('${card(photoId)}');
+      button.scrollIntoView({block: 'center'});
+      const rect = button.getBoundingClientRect();
+      return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    })()`);
+    await call("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [touchPoint],
+    });
+    await call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
     await wait(
       `document.querySelector('.photo-view-dialog[open] img')?.dataset.quality === 'THUMBNAIL'`,
     );
@@ -438,7 +452,7 @@ export async function testPhotoViewer({
         const fit = await js(`(() => {
           const dialog=document.querySelector('.photo-view-dialog[open]');const d=dialog.getBoundingClientRect();
           const stage=dialog.querySelector('.photo-view-stage').getBoundingClientRect();
-          const image=dialog.querySelector('img');const footer=dialog.querySelector('.dialog-actions').getBoundingClientRect();
+          const image=dialog.querySelector('img');const footer=dialog.querySelector('.photo-view-toolbar').getBoundingClientRect();
           return {top:d.top,bottom:d.bottom,left:d.left,right:d.right,scrollHeight:dialog.scrollHeight,clientHeight:dialog.clientHeight,
             stageTop:stage.top,stageBottom:stage.bottom,stageHeight:stage.height,footerBottom:footer.bottom,fit:getComputedStyle(image).objectFit};
         })()`);
@@ -490,40 +504,238 @@ export async function testPhotoViewer({
       await wheel(-100, true);
       await wait(`${slider}.value === '${level}'`);
     }
-    const expected = await js(`(() => {
-      const button = document.querySelector('.photo-open');
-      button.scrollIntoView({block:'center'});
-      return [...document.querySelectorAll('.photo-open')].map(b=>({b,r:b.getBoundingClientRect()}))
-        .filter(({r})=>r.bottom>0 && r.top<innerHeight)
-        .sort((a,b)=>Math.hypot(a.r.x+a.r.width/2-innerWidth/2,a.r.y+a.r.height/2-innerHeight/2)-Math.hypot(b.r.x+b.r.width/2-innerWidth/2,b.r.y+b.r.height/2-innerHeight/2))[0].b.closest('li').dataset.photoId;
-    })()`);
     await wheel(-100, true);
-    await wait(
-      `document.querySelector('.photo-view-dialog[open]')?.closest('li').dataset.photoId === '${expected}'`,
-    );
-    assert.equal(
-      await js(
-        "document.querySelector('.photo-view-dialog[open]').offsetWidth",
-      ),
-      1280,
-    );
-    await key("Escape", "Escape");
+    assert.equal(await js("!!document.querySelector('.photo-view-dialog[open]')"), false);
+    assert.equal(await js("document.querySelector('.photo-card').offsetWidth"), await js("document.querySelector('.photo-grid').clientWidth"));
     console.log(
       "PASS justified mixed-ratio grid and whole-image viewer without scrolling on desktop, short windows, phone and landscape phone",
     );
     const portraitSelector = '.photo-open[aria-label="View Portrait.jpg"]';
     const activate = async (selector, label) =>
       js(
-        `[...document.querySelectorAll('${selector} button')].find(b=>b.textContent.trim()==='${label}' && !b.disabled).click()`,
+        `[...document.querySelectorAll('${selector} button')].find(b=>b.innerText.trim().replace(/[←→]/g,'').trim()==='${label}' && !b.disabled).click()`,
       );
     await js(`document.querySelector('${portraitSelector}').click()`);
-    await activate("dialog[open]", "Reject");
-    await wait(`!document.querySelector('${portraitSelector}')`);
-    await activate(".location-photos > .cull-controls", "Undo last decision");
-    await wait(`!!document.querySelector('${portraitSelector}')`);
+    assert.ok(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-heading .photo-view-undo').disabled`,
+      ),
+    );
+    assert.equal(
+      await js("document.querySelector('.cull-controls select').value"),
+      "All",
+    );
+    const nextPhoto = await js(
+      `document.querySelector('${portraitSelector}').closest('li').nextElementSibling.dataset.photoId`,
+    );
+    const swipe = async (direction, distance = 120) => {
+      const point = await js(`(() => {
+        const rect = document.querySelector('dialog[open] .photo-view-stage').getBoundingClientRect();
+        return {x:Math.round(rect.x + rect.width/2), y:Math.round(rect.y + rect.height/2)};
+      })()`);
+      await call("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await call("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ ...point, x: point.x + direction * distance }],
+      });
+      assert.ok(
+        await js(`(() => {
+        const frame = document.querySelector('dialog[open] .photo-view-stage');
+        const photo = frame.querySelector('img.photo-view-front');
+        return !!photo && getComputedStyle(frame).transform === 'none' &&
+          Math.abs(photo.offsetWidth / photo.offsetHeight / (photo.naturalWidth / photo.naturalHeight) - 1) < 0.03;
+      })()`),
+        "The stationary frame must contain a photo-sized swipe layer",
+      );
+      const startCount = await js("window.cullStarts");
+      await wait(
+        `document.querySelector('dialog[open] .photo-view-front').style.transform.includes('translateX(${direction * distance}px)')`,
+      );
+      assert.ok(
+        await js(
+          "Number(getComputedStyle(document.querySelector('dialog[open] .photo-view-underlay')).opacity) > 0",
+        ),
+      );
+      assert.equal(
+        await js("window.cullStarts"),
+        startCount,
+        "Dragging must not save a decision",
+      );
+      await call("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await call("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await js(`(() => {
+      const realFetch = window.fetch;
+      window.cullStarts = 0;
+      window.fetch = (...args) => {
+        if (typeof args[0] === 'string' && args[0].endsWith('/photos/cull')) {
+          window.cullStarts++;
+          if (window.cullStarts > 1) return realFetch(...args);
+          return Promise.resolve(Response.json({error:'Test save failed'}, {status:503}));
+        }
+        return realFetch(...args);
+      };
+      window.swipeAnimations = [];
+      window.swipePeeks = [];
+      window.undoAnimations = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (this.classList.contains('photo-view-front')) {
+          if (frames[0].opacity === 0) window.undoAnimations.push(frames[0].transform);
+          else {
+            window.swipeAnimations.push(frames[1].transform);
+            const underlay = this.parentElement.querySelector('.photo-view-underlay');
+            window.swipePeeks.push(underlay ? getComputedStyle(underlay).opacity : null);
+          }
+        }
+        return animate.call(this, frames, options);
+      };
+    })()`);
+    await swipe(1, 35);
+    await wait(
+      `!document.querySelector('dialog[open] .photo-view-front').style.transform`,
+    );
+    assert.equal(
+      await js("window.cullStarts"),
+      0,
+      "A short swipe must not save",
+    );
+    await swipe(1);
+    await wait(
+      `document.querySelector('dialog[open] .photo-review-message')?.textContent.includes('Test save failed')`,
+    );
+    assert.equal(
+      await js(`document.querySelector('dialog[open] h2').textContent`),
+      "Portrait.jpg",
+    );
+    assert.deepEqual(await js("window.swipeAnimations"), []);
+    await swipe(1);
+    await wait(
+      `document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    assert.match(
+      (await js("window.swipeAnimations"))[0],
+      /translateX\(100vw\)/,
+    );
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=SELECTED]')?.textContent.trim()==='✓'`,
+    );
+    await key("Escape", "Escape");
     await js(`document.querySelector('${portraitSelector}').click()`);
+    await wait(
+      `document.querySelector('dialog[open] .photo-review-select')?.textContent.includes('Unselect')`,
+    );
+    const savedSelectionRequests = await js("window.cullStarts");
+    await swipe(1);
+    await wait(
+      `document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    assert.equal(
+      await js("window.cullStarts"),
+      savedSelectionRequests,
+      "Revisiting a selected photo must not save again",
+    );
+    assert.match(
+      (await js("window.swipeAnimations")).at(-1),
+      /translateX\(100vw\)/,
+    );
+    const undoInViewer = async (direction) => {
+      await js(
+        `document.querySelector('dialog[open]').dispatchEvent(new KeyboardEvent('keydown', {bubbles:true,cancelable:true,key:'z',metaKey:${direction > 0},ctrlKey:${direction < 0}}))`,
+      );
+      await wait(
+        `document.querySelector('dialog[open] h2')?.textContent === 'Portrait.jpg'`,
+      );
+      await wait(
+        `window.undoAnimations.at(-1)?.includes('translateX(${direction * 100}vw)')`,
+      );
+      assert.match(
+        (await js("window.undoAnimations")).at(-1),
+        direction > 0 ? /translateX\(100vw\)/ : /translateX\(-100vw\)/,
+      );
+    };
+    await undoInViewer(1);
+    await wait(
+      `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] .photo-review-select').disabled`,
+    );
+    await activate("dialog[open]", "Select");
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    await key("Escape", "Escape");
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await activate("dialog[open]", "Unselect");
+    await wait(
+      `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] .photo-review-select').disabled`,
+    );
+    await activate("dialog[open]", "Select");
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    await key("Escape", "Escape");
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await js(
+      `document.querySelector('dialog[open]').dispatchEvent(new KeyboardEvent('keydown', {bubbles:true,key:'ArrowLeft'}))`,
+    );
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=REJECTED]') && document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    assert.match(
+      (await js("window.swipeAnimations")).at(-1),
+      /translateX\(-100vw\)/,
+    );
+    await key("Escape", "Escape");
+    assert.equal(
+      (await js("window.swipePeeks")).at(-1),
+      "1",
+      "Keyboard swipe reveals the next photo",
+    );
+    const savedRejectionRequests = await js("window.cullStarts");
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await swipe(-1);
+    await wait(
+      `document.querySelector('dialog[open]')?.closest('li').dataset.photoId === '${nextPhoto}'`,
+    );
+    assert.equal(
+      await js("window.cullStarts"),
+      savedRejectionRequests,
+      "Revisiting a rejected photo must not save again",
+    );
+    assert.match(
+      (await js("window.swipeAnimations")).at(-1),
+      /translateX\(-100vw\)/,
+    );
+    await undoInViewer(-1);
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=SELECTED]') && !document.querySelector('dialog[open] [aria-keyshortcuts=ArrowLeft]').disabled`,
+    );
     await activate("dialog[open]", "Reject");
-    await wait(`!document.querySelector('${portraitSelector}')`);
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=REJECTED]')?.textContent.trim()==='×'`,
+    );
+    await key("Escape", "Escape");
+    await js(`document.querySelector('${portraitSelector}').click()`);
+    await activate("dialog[open]", "Unreject");
+    await wait(
+      `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] [aria-keyshortcuts=ArrowLeft]')?.disabled`,
+    );
+    await activate("dialog[open]", "Reject");
+    await wait(
+      `document.querySelector('${portraitSelector} [data-decision=REJECTED]')`,
+    );
+    await key("Escape", "Escape");
+    await js(
+      `{const filter=document.querySelector('.cull-controls select'); filter.value='Undecided';filter.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    );
+    await wait(
+      `!document.querySelector('${portraitSelector}') && !!document.querySelector('.photo-open')`,
+    );
     await js(
       `const filter=document.querySelector('.cull-controls select'); filter.value='Rejected';filter.dispatchEvent(new Event('change',{bubbles:true}));`,
     );
@@ -543,7 +755,342 @@ export async function testPhotoViewer({
       `!document.querySelector('${portraitSelector}') && document.querySelector('.location-photos').innerText.includes('Photos permanently deleted.')`,
     );
     console.log(
-      "PASS photographer reject, undo, rejected filter, cancellation and confirmed storage cleanup",
+      "PASS live swipe tracking, next-photo peek, release-only save, failed-save fallback, undo, rejected filter, cancellation and confirmed storage cleanup",
+    );
+    await js(
+      `{const filter=document.querySelector('.cull-controls select'); filter.value='All';filter.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    );
+    await wait(`document.querySelectorAll('.photo-open').length >= 2`);
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await call("Emulation.setTouchEmulationEnabled", { enabled: true });
+    const gridPoint = await js(`(() => {
+      document.querySelector('.photo-open').scrollIntoView({block:'center'});
+      const grid=document.querySelector('.photo-grid').getBoundingClientRect();
+      return {x:Math.round(grid.x+grid.width/2), y:Math.round(Math.min(innerHeight-80,Math.max(100,grid.top+75)))};
+    })()`);
+    const pinchPoints = (distance) =>
+      [-1, 1].map((dir, id) => ({
+        ...gridPoint,
+        x: gridPoint.x + dir * distance,
+        id,
+      }));
+    const originalScale = await js("visualViewport.scale");
+    const originalDensity = Number(await js(`${slider}.value`));
+    await call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: pinchPoints(70),
+    });
+    await call("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: pinchPoints(30),
+    });
+    await wait(`Number(${slider}.value) < ${originalDensity}`);
+    await call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    assert.equal(await js("visualViewport.scale"), originalScale);
+    await activate(".location-photos > .cull-controls", "Manage photos");
+    await wait(`!!document.querySelector('.photo-open[aria-pressed=false]')`);
+    const markCount = () =>
+      js(`document.querySelectorAll('.photo-open[aria-pressed=true]').length`);
+    const points = () =>
+      js(`(() => {
+      document.querySelector('.photo-open').scrollIntoView({block:'center'});
+      return [...document.querySelectorAll('.photo-open')].slice(0,2).map(button=>{
+        const rect=button.getBoundingClientRect();
+        return {x:Math.round(rect.x+rect.width/2), y:Math.round(rect.y+rect.height/2)};
+      });
+    })()`);
+    let [start, end] = await points();
+    await call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await call("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [end],
+    });
+    await wait(
+      `document.querySelectorAll('.photo-open[aria-pressed=true]').length >= 2`,
+    );
+    await call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    assert.ok((await markCount()) >= 2);
+    assert.equal(
+      await js(`Boolean(document.querySelector('.photo-view-dialog[open]'))`),
+      false,
+    );
+    await activate(".location-photos > .cull-controls", "Done managing");
+    // Give the four remaining photos two predictable rows to exercise uneven drag paths.
+    await js(`(() => {
+      const grid = document.querySelector('.photo-grid');
+      grid.style.display = 'grid';
+      grid.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+      grid.scrollIntoView({block: 'center'});
+    })()`);
+    const markedIndices = `[...document.querySelectorAll('.photo-open[aria-pressed]')]
+      .flatMap((tile, index) => tile.getAttribute('aria-pressed') === 'true' ? [index] : [])`;
+    for (const [from, path] of [
+      [0, [[1, [0, 1]]]],
+      [
+        1,
+        [
+          [3, [1, 2, 3]],
+          [2, [1, 2]],
+          [1, [1]],
+          [0, [0, 1]],
+        ],
+      ],
+      [2, [[1, [1, 2]]]],
+    ]) {
+      await activate(".location-photos > .cull-controls", "Manage photos");
+      await wait(
+        `document.querySelectorAll('.photo-open[aria-pressed=false]').length === 4`,
+      );
+      const tilePoints = await js(`[0, 1, 2, 3].map(index => {
+        const rect = document.querySelectorAll('.photo-open')[index].getBoundingClientRect();
+        return {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
+      })`);
+      await call("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [tilePoints[from]],
+      });
+      for (const [to, expected] of path) {
+        await call("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [tilePoints[to]],
+        });
+        await wait(
+          `JSON.stringify(${markedIndices}) === '${JSON.stringify(expected)}'`,
+        );
+      }
+      await call("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      assert.deepEqual(await js(markedIndices), path.at(-1)[1]);
+      await activate(".location-photos > .cull-controls", "Done managing");
+    }
+    await js(`(() => {
+      const grid = document.querySelector('.photo-grid');
+      grid.style.removeProperty('display');
+      grid.style.removeProperty('grid-template-columns');
+    })()`);
+    console.log(
+      "PASS bulk marking stays in its row horizontally and fills down and up to the target tile",
+    );
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await call("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await activate(".location-photos > .cull-controls", "Manage photos");
+    await wait(`!!document.querySelector('.photo-open[aria-pressed=false]')`);
+    [start, end] = await points();
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+    await call("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
+      ...start,
+    });
+    await call("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      button: "left",
+      buttons: 1,
+      ...end,
+    });
+    await wait(
+      `document.querySelectorAll('.photo-open[aria-pressed=true]').length >= 2`,
+    );
+    await call("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...end,
+    });
+    const marked = await markCount();
+    await js(
+      `document.querySelector('.photo-open[aria-pressed=true]').click()`,
+    );
+    await wait(
+      `document.querySelectorAll('.photo-open[aria-pressed=true]').length === ${marked - 1}`,
+    );
+    await activate(".location-photos > .cull-controls", "Done managing");
+    console.log(
+      "PASS pinch changes density at constant page scale and touch/mouse bulk marking",
+    );
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await call("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await wait("matchMedia('(max-width: 600px)').matches");
+    const zoomCenter = await js(`(() => {
+      document.querySelector('.photo-open').scrollIntoView({block:'center'});
+      const rect = document.querySelector('.photo-grid').getBoundingClientRect();
+      return {x: Math.round(rect.x + rect.width / 2), y: Math.round(Math.max(32, rect.top) + 25)};
+    })()`);
+    const zoomPoints = (spread) =>
+      [-1, 1].map((sign, id) => ({
+        ...zoomCenter,
+        x: zoomCenter.x + sign * spread,
+        id,
+      }));
+    const beforePinch = await js("window.cullStarts");
+    await call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: zoomPoints(20),
+    });
+    await call("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: zoomPoints(145),
+    });
+    await wait(`${slider}.value === ${slider}.max`);
+    assert.equal(await js("!!document.querySelector('.photo-view-dialog[open]')"), false);
+    await call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    assert.equal(await js("!!document.querySelector('.photo-view-dialog[open]')"), false);
+    assert.equal(await js("window.cullStarts"), beforePinch);
+    const centerFirstTile = () => js(`(() => {
+      const button = document.querySelector('.photo-open');
+      button.scrollIntoView({block:'center'});
+      const rect = button.getBoundingClientRect();
+      return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+        id: button.closest('[data-photo-id]').dataset.photoId};
+    })()`);
+    let tile = await centerFirstTile();
+    // An inward pinch with a small outward wobble must stay in the grid,
+    // including when the fingers relax and spread again before lifting.
+    for (const [index, radius] of [60, 65, 54, 76, 30].entries()) {
+      await call("Input.dispatchTouchEvent", {
+        type: index === 0 ? "touchStart" : "touchMove",
+        touchPoints: [-1, 1].map((sign, id) => ({x: tile.x + sign * radius, y: tile.y, id})),
+      });
+    }
+    await call("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+    await wait(`Number(${slider}.value) < Number(${slider}.max)`);
+    assert.equal(await js("!!document.querySelector('.photo-view-dialog[open]')"), false);
+    await js(`${slider}.focus()`);
+    await key("End", "End");
+    await wait(`${slider}.value === ${slider}.max`);
+    tile = await centerFirstTile();
+    for (const [type, radius] of [
+      ["touchStart", 20],
+      ["touchMove", 40],
+      ["touchMove", 22],
+    ]) {
+      await call("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [-1, 1].map((sign, id) => ({
+          x: tile.x + sign * radius,
+          y: tile.y,
+          id,
+        })),
+      });
+    }
+    await call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    assert.equal(await js("!!document.querySelector('.photo-view-dialog[open]')"), false);
+    assert.equal(await js("window.cullStarts"), beforePinch);
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    console.log(
+      "PASS spreading past maximum grid density stays in the single-column grid",
+    );
+    for (const name of ["Contact sheets", "Final edits"]) {
+      assert.equal(
+        await js(`fetch('/api/projects/${projectId}/folders', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({name:${JSON.stringify(name)}})
+      }).then(response => response.status)`),
+        201,
+      );
+    }
+    await call("Page.reload");
+    await wait(`document.querySelectorAll('.folder-tile').length === 2`);
+    const folderBounds = () =>
+      js(
+        `[...document.querySelectorAll('.folder-tile')].map(tile=>tile.getBoundingClientRect().top)`,
+      );
+    assert.equal(
+      new Set(await folderBounds()).size,
+      1,
+      "Desktop folder tiles sit side by side",
+    );
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await wait(
+      "innerWidth === 390 && matchMedia('(max-width: 600px)').matches",
+    );
+    await wait(
+      `new Set([...document.querySelectorAll('.folder-tile')].map(tile => tile.getBoundingClientRect().top)).size === 2`,
+    );
+    assert.equal(
+      new Set(await folderBounds()).size,
+      2,
+      "Phone folders are displayed as a list",
+    );
+    const more =
+      '.folder-actions-trigger[aria-label="Options for Contact sheets"]';
+    assert.equal(
+      await js(`document.querySelector('${more}').textContent.trim()`),
+      "⋮",
+    );
+    assert.ok(
+      await js(
+        `[...document.querySelectorAll('.folder-tile')].every(tile => getComputedStyle(tile).borderTopWidth === '1px' && getComputedStyle(tile).borderRightWidth === '1px')`,
+      ),
+    );
+    const menu = ".folder-menu-panel:not([hidden])";
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
+    for (const [label, title] of [
+      ["Rename", "Rename folder"],
+      ["Move", "Move folder"],
+      ["Delete folder", "Delete folder?"],
+    ]) {
+      await js(`document.querySelector('${more}').click()`);
+      await wait(`!!document.querySelector('${menu}')`);
+      await activate(menu, label);
+      await wait(
+        `document.querySelector('${menu} dialog[open] h2')?.textContent === '${title}'`,
+      );
+      await key("Escape", "Escape");
+      await wait(`!document.querySelector('${menu}')`);
+    }
+    await js(
+      `[...document.querySelectorAll('.folder-link')].find(link=>link.textContent.trim()==='Contact sheets').click()`,
+    );
+    await wait(
+      `document.querySelector('main h1')?.textContent==='Contact sheets'`,
+    );
+    console.log(
+      "PASS desktop and phone folder layouts, overflow actions and folder navigation",
     );
     assert.deepEqual(exceptions, []);
     console.log(

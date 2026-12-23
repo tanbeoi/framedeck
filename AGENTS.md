@@ -2,14 +2,32 @@
 
 ## Product source of truth
 
-- Follow docs/product-brief.md and FrameDeck_Master_Project_Brief_20Dec.docx over older product notes.
-- Project is the root folder: allow photos at root and arbitrary nested folders. There is no Gallery entity or folder type.
-- Views, filters, swipes and bulk actions affect immediate photos in the opened location only. Sharing can include descendants, but navigation must not flatten them.
-- Photographer chooses Optimised (default) or Original per upload batch. Only JPEG honours Original; RAW/PNG/WebP/HEIC resolve to Optimised. Clients download the retained file and cannot change quality.
-- Require PREVIEW, THUMBNAIL and exactly one downloadable MASTER (4000px/90%) or ORIGINAL (JPEG, exact input bytes). Never store RAW originals.
-- Photographer hiding/culling and reviewer UNREVIEWED/SELECTED/REJECTED remain required.
-- Old KEEP/MUST_HAVE enums and the no-originals policy are legacy; do not build new features around them.
-- Current approved step is sequential batch photo uploads at project root or in a folder: private R2, verified assets, atomic metadata saving and desktop grid density with progressive full-screen viewing (cached PREVIEW or thumbnail fallback, then decoded MASTER/ORIGINAL). Preload nearby previews only, never full-quality grid assets. Photographer culling uses the existing viewer. Rejecting is reversible; permanent deletion requires confirmation and a durable storage cleanup job. Client review and ZIP delivery are subsequent steps.
+- Use [the December 20 master brief](FrameDeck_Master_Project_Brief_20Dec.docx), [the Markdown product brief](docs/product-brief.md), and explicit decisions made since the brief. Use [the roadmap](docs/roadmap.md) to track implementation and verification. Older briefs and diagrams are historical.
+- FrameDeck is mobile-first browser photo proofing. The project is the root folder. Photos may live at the root or in recursively nested folders. There is no Gallery entity or folder type.
+- Navigation, grids, filters, swipe review and bulk actions operate on immediate contents of the open location. Project links can include the whole project, while folder links can include that folder and its descendants. Browsing never flattens descendants.
+
+## Uploads and viewing
+
+- Choose Optimised (default) or Original once per batch. Process photos locally, upload sequentially to private R2 through signed URLs, show per-file progress, and allow independent retries. Verify objects on the server before saving photo and asset metadata atomically.
+- Keep PREVIEW (1920 px long edge, JPEG quality 85%) and THUMBNAIL (320 px, 75%) plus exactly one full-quality asset. Optimised keeps a JPEG MASTER up to 4000 px at 90% quality. Original keeps JPEG inputs byte for byte. RAW, HEIC, PNG and WebP use Optimised in either mode.
+- Preserve orientation, proportions and original filenames. Never upscale or store RAW originals. Extract the embedded JPEG from RAW, retaining its compressed pixels when within 4000 px and copying missing orientation metadata as needed. Resize larger embedded JPEGs. Ask for an exported JPEG if extraction fails.
+- Use uncropped justified rows in photo grids. Desktop density uses Command-scroll or the slider. Maximum zoom shows one photo per row. On phones, pinch on the grid or use the slider to change density. Tap a photo to open full-screen review. Verify pinch and edge scrolling on a real phone.
+- Tap or click a photo for progressive full-screen viewing. Show a cached PREVIEW or thumbnail fallback, then replace it with decoded MASTER or ORIGINAL. Preserve the available image on failure and allow retry. Lazy-load grid assets, preload nearby previews, bound concurrency, and ignore stale loads. Fetch full-quality bytes only for the active photo. There is no separate Quick Look mode.
+
+## Photographer workspace and culling
+
+- Use outlined folder tiles on desktop and outlined rows on phones. The folder name opens it. Place Rename, Move and Delete behind a visible three-dot overflow button.
+- In Manage photos, tap or click a tile to mark it for bulk actions. Drag horizontally to mark or unmark a range within a row. Drag across rows to mark the inclusive range from the starting tile to the tile under the pointer in reading order. Reversing restores prior marks outside that range, including when crossing the anchor. Hold near a screen edge to extend the range while scrolling. Use a blue outline and slight dimming to distinguish bulk marks from culling decisions.
+- The photographer grid defaults to All, with a small green check for selected photos and a red cross for rejected photos. Undecided shows only unreviewed photos. Selected and Rejected are location-scoped filters.
+- Swipe right to select and left to reject. The photo follows the finger while the next photo peeks underneath. Only the photo moves. Short drags snap back. Save on release after the swipe threshold, then animate and advance in full-screen view. Matching repeat swipes advance without saving again or replacing Undo history. Desktop arrow keys provide the same decisions.
+- Revisited selections use Unselect and rejections use Unreject. Both return the photo to Undecided. The full-screen circular Undo arrow sits top right and restores the previous decision. Bring that photo back from the side it exited after its image is ready. Respect reduced motion.
+- Photographer rejection hides a photo from clients and remains reversible. Permanent single, bulk and Delete All Rejected actions require confirmation, stay scoped to the current location, remove related records and queue durable storage cleanup. Swiping never deletes files.
+
+## Client review, results and delivery
+
+- Client review is a later step. Reuse the full-screen review interaction with up/down navigation, right/left decisions, comments and undo. The client default shows unreviewed and selected photos. Filters, decisions and comments are private to that reviewer. Client rejection only changes the reviewer's selection.
+- Show per-reviewer results and export selected original filenames. Individual and bulk downloads use the retained MASTER or exact ORIGINAL and label the quality. RAW downloads use JPEG masters. Aim for one ZIP with count and progress. Review hosting limits and the ZIP strategy before implementation. Avoid streaming multi-GB archives through Next.js functions.
+- Deferred polish includes comparison and folder drag-and-drop. Versions, grade voting, Lightroom, Google Drive and editing integrations are future work.
 
 ## Architecture
 
@@ -46,8 +64,7 @@
 
 ## Verification
 
-Run appropriate checks from frontend/: npm run lint, npm run typecheck and
-npm run build. Follow frontend/AGENTS.md for version-specific Next.js guidance.
+Run `npm run lint`, `npm run typecheck`, and `npm run build` from `frontend/`. Follow [frontend/AGENTS.md](frontend/AGENTS.md) for Next.js guidance. Use the existing browser and disposable database tests for affected behavior. Verify uploads in mixed modes, exact originals, contained images, progressive viewing on slow connections, and scoped sharing after folder moves. Test desktop controls and real phone gestures, and distinguish local tests from hosted verification.
 
 ## Approved database design
 

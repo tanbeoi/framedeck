@@ -1,4 +1,5 @@
 import "server-only";
+import { requestOrigin } from "@/server/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { createRouteSupabase } from "@/server/supabase/server";
 
@@ -11,7 +12,7 @@ export async function collectionRequest(request: NextRequest, writing = false) {
   });
   const reply = (body: unknown, status = 200) =>
     NextResponse.json(body, { status, headers: cookies.headers });
-  if (writing && request.headers.get("origin") !== request.nextUrl.origin) {
+  if (writing && request.headers.get("origin") !== requestOrigin(request)) {
     return {
       ok: false as const,
       response: reply({ error: "This request must come from FrameDeck." }, 403),

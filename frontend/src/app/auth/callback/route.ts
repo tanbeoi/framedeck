@@ -1,9 +1,10 @@
+import { requestOrigin } from "@/server/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { createRouteSupabase } from "@/server/supabase/server";
 
 export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(
-    new URL("/dashboard", request.url),
+    new URL("/dashboard", requestOrigin(request)),
     303,
   );
   response.headers.set("Cache-Control", "private, no-store");
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
   }
   response.headers.set(
     "Location",
-    new URL("/sign-in?error=confirmation", request.url).href,
+    new URL("/sign-in?error=confirmation", requestOrigin(request)).href,
   );
   return response;
 }

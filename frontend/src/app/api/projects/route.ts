@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/server/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { createRouteSupabase } from "@/server/supabase/server";
 import { createProject, listProjects } from "@/server/projects";
@@ -8,7 +9,7 @@ async function handle(request: NextRequest, creating: boolean) {
   });
   const reply = (body: unknown, status = 200) =>
     NextResponse.json(body, { status, headers: cookies.headers });
-  if (creating && request.headers.get("origin") !== request.nextUrl.origin) {
+  if (creating && request.headers.get("origin") !== requestOrigin(request)) {
     return reply({ error: "This request must come from FrameDeck." }, 403);
   }
   try {

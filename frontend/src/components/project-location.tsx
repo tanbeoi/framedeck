@@ -5,6 +5,7 @@ import {
   CreateCollectionButton,
   DeleteCollectionButton,
 } from "@/components/collection-controls";
+import { FolderActions } from "@/components/folder-actions";
 import { PhotographerPhotos } from "@/components/photographer-photos";
 import type { PhotoViews, PhotoViewType } from "@/lib/photo-view";
 import { signedViewUrl, viewExpiry } from "@/server/uploads/storage";
@@ -167,38 +168,17 @@ export async function ProjectLocation({
           {folders.error ? (
             <ListError href={currentUrl} label="Folders" />
           ) : folders.data?.length ? (
-            <ul className="project-grid">
+            <ul className="folder-grid">
               {folders.data.map((child) => (
-                <li className="project-card" key={child.id}>
-                  <h3>
-                    <Link
-                      href={`/dashboard/projects/${projectId}/folders/${child.id}`}
-                    >
-                      {child.name}
-                    </Link>
-                  </h3>
-                  <div className="card-actions">
-                    <Link
-                      href={`/dashboard/projects/${projectId}/folders/${child.id}`}
-                    >
-                      Open folder
-                    </Link>
-                    <EditFolderButton
-                      mode="rename"
-                      folder={child}
-                      projectId={projectId}
-                    />
-                    <EditFolderButton
-                      mode="move"
-                      folder={child}
-                      projectId={projectId}
-                    />
-                    <DeleteCollectionButton
-                      kind="folder"
-                      name={child.name}
-                      endpoint={`/api/projects/${projectId}/folders/${child.id}`}
-                    />
-                  </div>
+                <li className="folder-tile" key={child.id}>
+                  <Link
+                    className="folder-link"
+                    href={`/dashboard/projects/${projectId}/folders/${child.id}`}
+                  >
+                    <span className="folder-icon" aria-hidden="true" />
+                    <span>{child.name}</span>
+                  </Link>
+                  <FolderActions projectId={projectId} folder={child} />
                 </li>
               ))}
             </ul>

@@ -20,13 +20,20 @@ import {
   type PhotoViewType,
 } from "@/lib/photo-view";
 
+import type { Decision } from "@/lib/culling";
+
 export function PhotoCard({
   projectId,
   photoId,
   filename,
   views,
+  decision,
   nearbyPreviews = [],
-  gridControl,
+  nextPreview,
+  reviewBusy,
+  bulkMarked,
+  onToggleBulk,
+  headerControl,
   reviewControls,
   onSwipeDecision,
 }: {
@@ -34,13 +41,28 @@ export function PhotoCard({
   photoId: string;
   filename: string;
   views: PhotoViews;
+  decision: Decision;
   nearbyPreviews?: PhotoView[];
-  gridControl: ReactNode;
+  nextPreview?: PhotoView;
+  reviewBusy: boolean;
+  bulkMarked?: boolean;
+  onToggleBulk: () => void;
+  headerControl: ReactNode;
   reviewControls: ReactNode;
-  onSwipeDecision: (decision: "REJECTED" | "SELECTED") => void;
+  onSwipeDecision: (
+    decision: "REJECTED" | "SELECTED",
+    dialog: HTMLDialogElement,
+  ) => Promise<void>;
 }) {
   const [thumb, setThumb] = useState(views.THUMBNAIL ?? null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
+  const touch = useRef<{
+    x: number;
+    y: number;
+    axis?: "horizontal" | "vertical";
+  } | null>(null);
+  const settling = useRef(false);
+  const [drag, setDrag] = useState(0);
+  const [underlayFailed, setUnderlayFailed] = useState<string>();
   const gridImage = useRef<HTMLImageElement>(null);
   const [failedPreview, setFailedPreview] = useState<string>();
   const [renewedPreview, setRenewedPreview] = useState<PhotoView>();
@@ -150,7 +172,9 @@ export function PhotoCard({
             : null,
       );
     setStage("Loading preview…");
-    if (!dialog.current?.open) dialog.current?.showModal();
+    if (!dialog.current?.open) {
+      dialog.current?.showModal();
+    }
     try {
       const preview = await view("PREVIEW");
       await loadPhotoView(preview);
@@ -188,12 +212,20 @@ export function PhotoCard({
       <button
         className="photo-open"
         type="button"
-        onClick={() => void open()}
+        onClick={() =>
+          bulkMarked === undefined ? void open() : onToggleBulk()
+        }
+        aria-pressed={bulkMarked}
         onMouseEnter={warm}
         onFocus={warm}
         onTouchStart={warm}
-        aria-label={`View ${filename}`}
-        aria-haspopup="dialog"
+        aria-label={
+          bulkMarked === undefined ? `View ${filename}` : `Mark ${filename}`
+        }
+        aria-haspopup={bulkMarked === undefined ? "dialog" : undefined}
+        aria-describedby={
+          decision === "UNREVIEWED" ? undefined : `${id}-decision`
+        }
       >
         {thumb ? (
           <img
@@ -211,6 +243,7 @@ export function PhotoCard({
             height={thumb.height}
             alt={filename}
             loading="lazy"
+            draggable={false}
             onError={(event) => {
               if (
                 gridPreview &&
@@ -245,42 +278,122 @@ export function PhotoCard({
             Preview unavailable
           </span>
         )}
+        {decision !== "UNREVIEWED" && (
+          <span
+            className="photo-decision-mark"
+            data-decision={decision}
+            aria-hidden="true"
+          >
+            {decision === "SELECTED" ? "✓" : "×"}
+          </span>
+        )}
       </button>
-      {gridControl}
+      {decision !== "UNREVIEWED" && (
+        <span id={`${id}-decision`} hidden>
+          {decision === "SELECTED" ? "Selected" : "Rejected"}
+        </span>
+      )}
       <dialog
         className="collection-dialog photo-view-dialog"
         ref={dialog}
         aria-labelledby={id}
+        onKeyDown={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey
+          )
+            return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          if (!event.repeat)
+            void onSwipeDecision(
+              event.key === "ArrowRight" ? "SELECTED" : "REJECTED",
+              event.currentTarget,
+            );
+        }}
         onClose={() => {
           generation.current++;
           setDisplayed(null);
           setError("");
           setStage("");
+          touch.current = null;
+          setDrag(0);
         }}
       >
-        <h2 id={id}>{filename}</h2>
+        <div className="photo-view-heading">
+          <h2 id={id}>{filename}</h2>
+          {headerControl}
+        </div>
         <div
           className="photo-view-stage"
-          onTouchStart={(e) => {
-            const t = e.touches[0];
+          onTouchStart={(event) => {
+            const finger = event.touches[0];
             touch.current =
-              e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+              event.touches.length === 1 && !reviewBusy && !settling.current
+                ? { x: finger.clientX, y: finger.clientY }
+                : null;
+            if (!touch.current && !settling.current) setDrag(0);
+          }}
+          onTouchMove={(event) => {
+            const start = touch.current;
+            if (!start || event.touches.length !== 1) return;
+            const dx = event.touches[0].clientX - start.x;
+            const dy = event.touches[0].clientY - start.y;
+            if (!start.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8)
+              start.axis =
+                Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+            if (start.axis === "horizontal") setDrag(dx);
           }}
           onTouchCancel={() => {
             touch.current = null;
+            if (!settling.current) setDrag(0);
           }}
-          onTouchEnd={(e) => {
+          onTouchEnd={(event) => {
             const start = touch.current;
             touch.current = null;
-            if (!start || e.touches.length) return;
-            const dx = e.changedTouches[0].clientX - start.x,
-              dy = e.changedTouches[0].clientY - start.y;
-            if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy))
-              onSwipeDecision(dx > 0 ? "SELECTED" : "REJECTED");
+            if (!start || event.touches.length) return;
+            const dx = event.changedTouches[0].clientX - start.x;
+            const dy = event.changedTouches[0].clientY - start.y;
+            const currentDialog = dialog.current;
+            const threshold = Math.min(
+              110,
+              Math.max(60, event.currentTarget.clientWidth * 0.2),
+            );
+            if (
+              !currentDialog ||
+              start.axis !== "horizontal" ||
+              Math.abs(dx) < threshold ||
+              Math.abs(dx) <= Math.abs(dy)
+            ) {
+              setDrag(0);
+              return;
+            }
+            setDrag(dx);
+            settling.current = true;
+            void onSwipeDecision(
+              dx > 0 ? "SELECTED" : "REJECTED",
+              currentDialog,
+            ).finally(() => {
+              settling.current = false;
+              setDrag(0);
+            });
           }}
         >
           {displayed && (
             <img
+              className="photo-view-front"
+              data-dragging={drag !== 0}
+              style={
+                {
+                  "--view-ratio": displayed.view.width / displayed.view.height,
+                  transform: drag
+                    ? `translateX(${drag}px) rotate(${Math.max(-10, Math.min(10, drag / 18))}deg)`
+                    : undefined,
+                } as CSSProperties
+              }
               src={displayed.view.url}
               width={displayed.view.width}
               height={displayed.view.height}
@@ -288,6 +401,20 @@ export function PhotoCard({
               data-quality={displayed.quality}
               decoding="async"
               onError={() => setError("The image could not load. Try again.")}
+            />
+          )}
+          {displayed && nextPreview && underlayFailed !== nextPreview.url && (
+            <img
+              className="photo-view-underlay"
+              style={
+                {
+                  "--peek-opacity": Math.min(1, Math.abs(drag) / 90),
+                } as CSSProperties
+              }
+              src={nextPreview.url}
+              alt=""
+              aria-hidden="true"
+              onError={() => setUnderlayFailed(nextPreview.url)}
             />
           )}
         </div>
@@ -299,24 +426,26 @@ export function PhotoCard({
             {error} The available image stays visible.
           </p>
         )}
-        {reviewControls}
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="lab-clear"
-            onClick={() => dialog.current?.close()}
-          >
-            Close
-          </button>
-          {error && (
+        <div className="photo-view-toolbar">
+          {reviewControls}
+          <div className="photo-view-secondary">
             <button
-              className="button"
               type="button"
-              onClick={() => void open()}
+              className="lab-clear"
+              onClick={() => dialog.current?.close()}
             >
-              Try again
+              Close
             </button>
-          )}
+            {error && (
+              <button
+                className="button"
+                type="button"
+                onClick={() => void open()}
+              >
+                Try again
+              </button>
+            )}
+          </div>
         </div>
       </dialog>
     </li>

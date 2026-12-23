@@ -1,8 +1,9 @@
+import { requestOrigin } from "@/server/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { createRouteSupabase } from "@/server/supabase/server";
 
 const redirect = (request: NextRequest, path: string) => {
-  const response = NextResponse.redirect(new URL(path, request.url), 303);
+  const response = NextResponse.redirect(new URL(path, requestOrigin(request)), 303);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 };
@@ -15,7 +16,7 @@ export async function POST(
   if (!["sign-in", "sign-up", "sign-out"].includes(action))
     return new NextResponse(null, { status: 404 });
   // Reject cross-site cookie writes; native forms supply Origin.
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (request.headers.get("origin") !== requestOrigin(request)) {
     return new NextResponse("Invalid request origin", { status: 403 });
   }
   const destination = action === "sign-up" ? "/sign-up" : "/sign-in";
@@ -28,7 +29,7 @@ export async function POST(
         "Location",
         new URL(
           error ? "/dashboard?error=sign-out" : "/sign-in?message=signed-out",
-          request.url,
+          requestOrigin(request),
         ).href,
       );
       return response;
@@ -68,7 +69,7 @@ export async function POST(
             password,
             options: {
               data: { name: (name as string).trim() },
-              emailRedirectTo: new URL("/auth/callback", request.url).href,
+              emailRedirectTo: new URL("/auth/callback", requestOrigin(request)).href,
             },
           });
     if (error) {
@@ -80,12 +81,12 @@ export async function POST(
             : "signup";
       response.headers.set(
         "Location",
-        new URL(`${destination}?error=${code}`, request.url).href,
+        new URL(`${destination}?error=${code}`, requestOrigin(request)).href,
       );
     } else if (action === "sign-up" && !data.session) {
       response.headers.set(
         "Location",
-        new URL("/sign-in?message=check-email", request.url).href,
+        new URL("/sign-in?message=check-email", requestOrigin(request)).href,
       );
     }
     return response;

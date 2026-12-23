@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { CullAction, CullItem, Decision } from "@/lib/culling";
 import type { PhotoViews } from "@/lib/photo-view";
@@ -7,7 +8,7 @@ import { PhotoGrid } from "./photo-grid";
 import { PhotoCard } from "./photo-card";
 
 type Photo = CullItem & { filename: string; views: PhotoViews };
-type Filter = "Visible" | "Selected" | "Rejected";
+type Filter = "All" | "Undecided" | "Selected" | "Rejected";
 
 export function PhotographerPhotos({
   projectId,
@@ -18,7 +19,7 @@ export function PhotographerPhotos({
   folderId: string | null;
   photos: Photo[];
 }) {
-  const [filter, setFilter] = useState<Filter>("Visible");
+  const [filter, setFilter] = useState<Filter>("All");
   const [manage, setManage] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const [undo, setUndo] = useState<{
@@ -29,15 +30,56 @@ export function PhotographerPhotos({
   const [saving, setSaving] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const lock = useRef(false);
+  const gridUndo = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    function handleUndo(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "z"
+      )
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          event.target.closest("input, textarea, select"))
+      )
+        return;
+      const dialog = document.querySelector("dialog[open]");
+      const button = dialog
+        ? gridUndo.current?.closest(".location-photos")?.contains(dialog)
+          ? dialog.querySelector<HTMLButtonElement>(".photo-view-undo")
+          : null
+        : gridUndo.current;
+      if (!button || button.disabled) return;
+      event.preventDefault();
+      button.click();
+    }
+    window.addEventListener("keydown", handleUndo);
+    return () => window.removeEventListener("keydown", handleUndo);
+  }, []);
   const router = useRouter();
   const busy = saving || refreshing;
-  const visible = photos.filter((p) =>
-    filter === "Visible"
-      ? p.status !== "REJECTED"
-      : p.status === filter.toUpperCase(),
-  );
+  const decisionByFilter = {
+    Undecided: "UNREVIEWED",
+    Selected: "SELECTED",
+    Rejected: "REJECTED",
+  };
+  const visible =
+    filter === "All"
+      ? photos
+      : photos.filter((photo) => photo.status === decisionByFilter[filter]);
   const bulk = visible.filter((p) => checked.includes(p.id));
-  async function act(action: CullAction, targets: CullItem[], isUndo = false) {
+  async function act(
+    action: CullAction,
+    targets: CullItem[],
+    isUndo = false,
+    afterSave?: () => Promise<void>,
+  ) {
     if (lock.current || busy || !targets.length) return;
     if (
       action === "DELETE" &&
@@ -49,6 +91,7 @@ export function PhotographerPhotos({
     lock.current = true;
     setSaving(true);
     setMessage("");
+    let refresh = false;
     try {
       const response = await fetch(`/api/projects/${projectId}/photos/cull`, {
         method: "POST",
@@ -61,6 +104,7 @@ export function PhotographerPhotos({
         }),
       });
       const result = await response.json();
+      refresh = response.ok || response.status === 409;
       if (!response.ok)
         throw Error(result.error || "Could not save the change.");
       if (action === "DELETE") {
@@ -87,9 +131,12 @@ export function PhotographerPhotos({
               ? "Photo rejected and hidden from clients."
               : action === "SELECTED"
                 ? "Photo selected."
-                : "Photo restored.",
+                : targets[0].status === "SELECTED"
+                  ? "Photo unselected."
+                  : "Photo restored.",
         );
       }
+      await afterSave?.();
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -97,16 +144,169 @@ export function PhotographerPhotos({
           : "Could not confirm the change.",
       );
     } finally {
-      startTransition(() => router.refresh());
+      if (refresh) startTransition(() => router.refresh());
       lock.current = false;
       setSaving(false);
     }
   }
-  const undoButton = undo && (
+  async function decide(
+    decision: "SELECTED" | "REJECTED",
+    photo: Photo,
+    next: Photo | undefined,
+    dialog: HTMLDialogElement,
+  ) {
+    if (lock.current || busy) return;
+    // Capture the next item before refreshing, since rejection changes the grid.
+    const nextButton =
+      next &&
+      dialog
+        .closest(".photo-grid")
+        ?.querySelector<HTMLButtonElement>(
+          `[data-photo-id="${CSS.escape(next.id)}"] .photo-open`,
+        );
+    let closed = false;
+    const onClose = () => {
+      closed = true;
+    };
+    dialog.addEventListener("close", onClose, { once: true });
+    const advance = async () => {
+      if (closed || !dialog.open) return;
+      const stage = dialog.querySelector(".photo-view-front");
+      const direction = decision === "SELECTED" ? 1 : -1;
+      if (
+        stage?.animate &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        dialog.dataset.advancing = "";
+        const animation = stage.animate(
+          [
+            { transform: getComputedStyle(stage).transform, opacity: 1 },
+            {
+              transform: `translateX(${direction * 100}vw) rotate(${direction * 8}deg)`,
+              opacity: 0,
+            },
+          ],
+          { duration: 220, easing: "ease-in", fill: "forwards" },
+        );
+        await animation.finished.catch(() => {});
+        animation.cancel();
+        delete dialog.dataset.advancing;
+      }
+      if (closed || !dialog.open) return;
+      dialog.close();
+      if (nextButton?.isConnected) nextButton.click();
+      else setMessage("Last photo reviewed.");
+    };
+    try {
+      if (photo.status === decision) {
+        lock.current = true;
+        setSaving(true);
+        try {
+          await advance();
+        } finally {
+          lock.current = false;
+          setSaving(false);
+        }
+      } else {
+        await act(decision, [photo], false, advance);
+      }
+    } finally {
+      dialog.removeEventListener("close", onClose);
+    }
+  }
+  async function undoInViewer(dialog: HTMLDialogElement) {
+    if (!undo) return;
+    const grid = dialog.closest(".photo-grid");
+    let closed = false;
+    const onClose = () => {
+      closed = true;
+    };
+    dialog.addEventListener("close", onClose, { once: true });
+    try {
+      await act(undo.previous, [undo.item], true, async () => {
+        if (!grid || closed || !dialog.open) return;
+        // Some filters exclude the photo either before or after restoring it.
+        if (
+          filter !== "All" &&
+          (decisionByFilter[filter] !== undo.item.status ||
+            decisionByFilter[filter] !== undo.previous)
+        ) {
+          flushSync(() => setFilter("All"));
+        }
+        const card = grid.querySelector(
+          `[data-photo-id="${CSS.escape(undo.item.id)}"]`,
+        );
+        const previous = card?.querySelector("dialog");
+        const button = card?.querySelector<HTMLButtonElement>(".photo-open");
+        if (!previous || !button) return;
+        const decision =
+          undo.item.status === "UNREVIEWED" ? undo.previous : undo.item.status;
+        const direction = decision === "SELECTED" ? 1 : -1;
+        const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        let returnClosed = false;
+        const onReturnClose = () => {
+          returnClosed = true;
+        };
+        previous.addEventListener("close", onReturnClose, { once: true });
+        if (animate) previous.dataset.returning = "";
+        try {
+          if (previous !== dialog) {
+            dialog.close();
+            flushSync(() => button.click());
+          }
+          if (!animate) return;
+
+          // A signed image can still be loading when its dialog opens on mobile.
+          const deadline = performance.now() + 2_000;
+          while (
+            !returnClosed &&
+            previous.open &&
+            performance.now() < deadline
+          ) {
+            const image =
+              previous.querySelector<HTMLImageElement>(".photo-view-front");
+            if (image?.complete && image.naturalWidth > 0 && image.animate) {
+              // Give the new modal a frame before revealing the animated image.
+              await new Promise<void>((resolve) =>
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => resolve()),
+                ),
+              );
+              if (returnClosed || !previous.open) return;
+              if (!image.isConnected || !image.complete || !image.naturalWidth)
+                continue;
+              const animation = image.animate(
+                [
+                  {
+                    transform: `translateX(${direction * 100}vw) rotate(${direction * 8}deg)`,
+                    opacity: 0,
+                  },
+                  { transform: "translateX(0)", opacity: 1 },
+                ],
+                { duration: 320, easing: "ease-out" },
+              );
+              delete previous.dataset.returning;
+              await animation.finished.catch(() => {});
+              return;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 30));
+          }
+        } finally {
+          delete previous.dataset.returning;
+          previous.removeEventListener("close", onReturnClose);
+        }
+      });
+    } finally {
+      dialog.removeEventListener("close", onClose);
+    }
+  }
+  const undoButton = (
     <button
+      ref={gridUndo}
+      aria-keyshortcuts="Meta+Z Control+Z"
       type="button"
-      disabled={busy}
-      onClick={() => void act(undo.previous, [undo.item], true)}
+      disabled={busy || !undo}
+      onClick={() => undo && void act(undo.previous, [undo.item], true)}
     >
       Undo last decision
     </button>
@@ -131,7 +331,8 @@ export function PhotographerPhotos({
               setChecked([]);
             }}
           >
-            <option>Visible</option>
+            <option>All</option>
+            <option>Undecided</option>
             <option>Selected</option>
             <option>Rejected</option>
           </select>
@@ -151,7 +352,7 @@ export function PhotographerPhotos({
             disabled={busy || !bulk.length}
             onClick={() => void act("DELETE", bulk)}
           >
-            Delete checked ({bulk.length})
+            Delete marked ({bulk.length})
           </button>
         )}
         {filter === "Rejected" && visible.length > 0 && (
@@ -165,7 +366,11 @@ export function PhotographerPhotos({
       {!visible.length && (
         <p>No {filter.toLowerCase()} photos in this location.</p>
       )}
-      <PhotoGrid>
+      <PhotoGrid
+        manage={manage}
+        markedIds={checked}
+        onMark={setChecked}
+      >
         {visible.map((p, i) => (
           <PhotoCard
             key={p.id}
@@ -173,57 +378,89 @@ export function PhotographerPhotos({
             photoId={p.id}
             filename={p.filename}
             views={p.views}
+            decision={p.status}
+            reviewBusy={busy}
+            headerControl={
+              <button
+                className="photo-view-undo"
+                type="button"
+                aria-label="Undo last decision"
+                title="Undo last decision (⌘Z / Ctrl+Z)"
+                aria-keyshortcuts="Meta+Z Control+Z"
+                disabled={busy || !undo}
+                onClick={(event) => {
+                  const dialog = event.currentTarget.closest("dialog");
+                  if (dialog) void undoInViewer(dialog);
+                }}
+              >
+                <span className="photo-view-undo-icon" aria-hidden="true" />
+              </button>
+            }
+            nextPreview={
+              visible[i + 1]?.views.PREVIEW ?? visible[i + 1]?.views.THUMBNAIL
+            }
             nearbyPreviews={[visible[i - 1], visible[i + 1]].flatMap((n) =>
               n?.views.PREVIEW ? [n.views.PREVIEW] : [],
             )}
-            onSwipeDecision={(decision) => {
-              if (p.status !== decision) void act(decision, [p]);
-            }}
-            gridControl={
-              manage && (
-                <label className="cull-check">
-                  <input
-                    type="checkbox"
-                    checked={checked.includes(p.id)}
-                    onChange={(e) =>
-                      setChecked(
-                        e.target.checked
-                          ? [...checked, p.id]
-                          : checked.filter((id) => id !== p.id),
-                      )
-                    }
-                    aria-label={`Mark ${p.filename} for deletion`}
-                  />{" "}
-                  Mark
-                </label>
+            onSwipeDecision={(decision, dialog) =>
+              decide(decision, p, visible[i + 1], dialog)
+            }
+            bulkMarked={manage ? checked.includes(p.id) : undefined}
+            onToggleBulk={() =>
+              setChecked((previous) =>
+                previous.includes(p.id)
+                  ? previous.filter((id) => id !== p.id)
+                  : [...previous, p.id],
               )
             }
             reviewControls={
               <>
-                <p role="status">{message}</p>
-                <div className="cull-controls">
+                <p className="photo-review-message" role="status">
+                  {message}
+                </p>
+                <div className="photo-review-decisions">
                   <button
-                    disabled={busy || p.status === "SELECTED"}
-                    onClick={() => void act("SELECTED", [p])}
+                    className="photo-review-select"
+                    aria-keyshortcuts={
+                      p.status === "SELECTED" ? undefined : "ArrowRight"
+                    }
+                    disabled={busy}
+                    onClick={(event) => {
+                      if (p.status === "SELECTED") {
+                        void act("UNREVIEWED", [p]);
+                        return;
+                      }
+                      const dialog = event.currentTarget.closest("dialog");
+                      if (dialog)
+                        void decide("SELECTED", p, visible[i + 1], dialog);
+                    }}
                   >
-                    {p.status === "SELECTED" ? "Selected" : "Select"}
+                    {p.status === "SELECTED" ? "Unselect" : "Select"}
+                    {p.status !== "SELECTED" && <kbd aria-hidden="true">→</kbd>}
                   </button>
                   {p.status === "REJECTED" ? (
                     <button
                       disabled={busy}
                       onClick={() => void act("UNREVIEWED", [p])}
                     >
-                      Restore
+                      Unreject
                     </button>
                   ) : (
                     <button
                       disabled={busy}
-                      onClick={() => void act("REJECTED", [p])}
+                      aria-keyshortcuts="ArrowLeft"
+                      onClick={(event) => {
+                        const dialog = event.currentTarget.closest("dialog");
+                        if (dialog)
+                          void decide("REJECTED", p, visible[i + 1], dialog);
+                      }}
                     >
+                      <kbd aria-hidden="true">←</kbd>
                       Reject
                     </button>
                   )}
-                  {undoButton}
+                </div>
+                <div className="photo-review-danger">
                   <button
                     disabled={busy}
                     onClick={() => void act("DELETE", [p])}
