@@ -107,7 +107,7 @@ Do not stream multi-GB archives through a Next.js function by default.
 
 Folders with photos, children or target share links cannot currently be deleted.
 Project deletion uses owner-verified `delete_empty_project`, refusing any project
-with photos and cascading its empty folders. Photographer culling keeps selections and hidden status on the photo. The rejected filter and every bulk action operate on the opened location. Confirmed deletion checks the owner, location, and expected decision for every photo in one transaction, saves verified R2 keys in a private cleanup job, and cascades related rows. The server deletes the objects and acknowledges the job. Operators can retry outstanding jobs with `npm run uploads:cleanup` from frontend/. Swipe rejection only updates the decision.
+with photos and cascading its empty folders. Photographer culling keeps selections and hidden status on the photo. The Hidden filter and every bulk action operate on the opened location. Confirmed deletion checks the owner, location, and expected decision for every photo in one transaction, saves verified R2 keys in a private cleanup job, and cascades related rows. The server deletes the objects and acknowledges the job. Operators can retry outstanding jobs with `npm run uploads:cleanup` from frontend/. Swiping left hides the photo from clients.
 
 Historical migrations are immutable. New migrations add guarded deletion and
 17 December model changes and 18 December upload-quality support, preserving IDs and locations. See [database setup](../supabase/README.md).

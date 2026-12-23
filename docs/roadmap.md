@@ -20,11 +20,12 @@ root folder. Per-batch Optimised/Original determines retained JPEG quality; RAW 
 | [x] | Progressive photo viewing | Cached thumbnail immediately, decoded preview then retained full quality; intent/nearby preloading, Enter/Escape and expired grants tested |
 | [x] | Uncropped photo grid and fit-to-screen viewer | Justified rows preserve proportions; portrait, landscape and panorama images fit desktop/mobile screens without viewer scrolling |
 | [x] | Desktop grid density and progressive full-screen viewing | Command-scroll or thumbnail-size slider; zoom in beyond maximum to open the central visible photo |
-| [x] | Implement photographer culling | Visible/selected/rejected filters, restore, undo, confirmed single/bulk deletion and retryable R2 cleanup. Tested locally. |
+| [x] | Implement photographer culling | All/Undecided/Photographer’s picks/Hidden filters, restore, undo, confirmed single/bulk deletion and retryable R2 cleanup. Tested locally. |
+| [x] | Mark photographer’s picks | Swipe right/Select marks a pick; show its gold star in the grid and full-screen viewer. |
 | [ ] | Validate hosted culling | Apply the culling migration and test with disposable photos at root and in a folder. |
 | [ ] | Share project or folder | Together: link hashing/revocation, name entry, session cookie, current descendant/visibility checks on all reads and writes |
-| [ ] | Reviewer proofing | AI handles gestures/UI; implement SELECTED/REJECTED/UNREVIEWED persistence and comments together; never modify another session |
-| [ ] | Results and delivery | Private per-reviewer picks/comments, filename export, retained MASTER or ORIGINAL downloads; agree large ZIP strategy first |
+| [ ] | Reviewer proofing | AI handles gestures/UI; implement reviewer-specific SELECTED/REJECTED/UNREVIEWED persistence and comments together; clients start with all visible photos UNREVIEWED and see photographer-pick stars; never modify another session |
+| [ ] | Results and delivery | A reviewer switcher shows the current project and folder with that client’s selections, rejections and comments, filename export, retained MASTER or ORIGINAL downloads; agree large ZIP strategy first |
 | [ ] | Validate and deploy | Permission regression tests, device/camera/network tests, Vercel settings and real photographer/client trials |
 
 Single-photo upload code and its hosted migration are complete. HTTP/database/browser tests pass, and real R2 operations have been verified. Validate your own camera JPEG at project root and inside a folder together. The upload dialog now queues multiple files sequentially and can retry individual failures. Mixed camera files still need device testing.

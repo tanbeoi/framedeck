@@ -18,10 +18,12 @@
 
 - Use outlined folder tiles on desktop and outlined rows on phones. The folder name opens it. Place Rename, Move and Delete behind a visible three-dot overflow button.
 - In Manage photos, tap or click a tile to mark it for bulk actions. Drag horizontally to mark or unmark a range within a row. Drag across rows to mark the inclusive range from the starting tile to the tile under the pointer in reading order. Reversing restores prior marks outside that range, including when crossing the anchor. Hold near a screen edge to extend the range while scrolling. Use a blue outline and slight dimming to distinguish bulk marks from culling decisions.
-- The photographer grid defaults to All, with a small green check for selected photos and a red cross for rejected photos. Undecided shows only unreviewed photos. Selected and Rejected are location-scoped filters.
-- Swipe right to select and left to reject. The photo follows the finger while the next photo peeks underneath. Only the photo moves. Short drags snap back. Save on release after the swipe threshold, then animate and advance in full-screen view. Matching repeat swipes advance without saving again or replacing Undo history. Desktop arrow keys provide the same decisions.
-- Revisited selections use Unselect and rejections use Unreject. Both return the photo to Undecided. The full-screen circular Undo arrow sits top right and restores the previous decision. Bring that photo back from the side it exited after its image is ready. Respect reduced motion.
-- Photographer rejection hides a photo from clients and remains reversible. Permanent single, bulk and Delete All Rejected actions require confirmation, stay scoped to the current location, remove related records and queue durable storage cleanup. Swiping never deletes files.
+- The photographer grid defaults to All, with a small green check for selected photos and a red cross for hidden photos. Undecided shows only unreviewed photos. Selected and Hidden are location-scoped filters.
+- Swipe right to select and left to hide from clients. The photo follows the finger while the next photo peeks underneath. Only the photo moves. Short drags snap back. Save on release after the swipe threshold, then animate and advance in full-screen view. Matching repeat swipes advance without saving again or replacing Undo history. Desktop arrow keys provide the same decisions.
+- In full-screen review, swipe up for the next photo and down for the previous photo. Desktop users can use ArrowDown, ArrowUp, or vertical scrolling. Navigation leaves decisions untouched.
+
+- Revisited selections use Unselect and hidden photos use Unhide. Both return the photo to Undecided. The grid and top-right full-screen Undo arrow share the current location’s in-memory decision history. Each Undo restores one decision in reverse order. Bring that photo back from the side it exited after its image is ready. Respect reduced motion.
+- Photographers can undo hiding a photo or use Unhide. Permanent single, bulk and Delete All Hidden actions require confirmation, stay scoped to the current location, remove related records and queue durable storage cleanup. Swiping never deletes files.
 
 ## Client review, results and delivery
 

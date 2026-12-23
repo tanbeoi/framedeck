@@ -51,7 +51,7 @@ Swipe review within the opened folder or project root; folders themselves are no
 
 Review: Up/down navigates immediate photos; right selects; left rejects. Select, Reject, Comment and Undo buttons remain available. Proposed: auto-advance after decisions; tap Comment to open input.
 
-Reviewer state: UNREVIEWED, SELECTED or REJECTED. Default view shows unreviewed and selected photos; Selected/Rejected are virtual filters per reviewer, scoped to the current folder or project root. Rejecting never moves or deletes files.
+Reviewer state: UNREVIEWED, SELECTED or REJECTED. Default view shows unreviewed and selected photos; Selected/Rejected are virtual filters per reviewer, scoped to the current folder or project root. Photographer picks do not preselect a client’s reviewer state: when client review is implemented, all visible photos start UNREVIEWED and photographer picks are indicated separately. Rejecting never moves or deletes files.
 
 Use justified rows to preserve image composition and ordering rather than square crops.
 
@@ -63,9 +63,9 @@ Performance: Lazy-load thumbnails, cache authorised assets, preload nearby previ
 
 ### Photographer culling before sharing
 
-Reuse review interface: Photographers select or reject in the current folder. Rejections hide photos from clients but keep them in the photographer’s rejected view for undo or restore.
+Reuse review interface: Photographers select photos or hide them from clients in the current folder. Selecting a photo makes it a photographer’s pick, marked with a gold star in the grid and full-screen viewer and available in a Photographer’s picks filter. Hidden photos remain in the photographer’s Hidden view for undo or restore.
 
-Deletion: Only photographers can permanently delete photos individually or in bulk (including Delete All Rejected within the current location). Confirm first; remove stored assets and related records. Never delete on swipe.
+Deletion: Only photographers can permanently delete photos individually or in bulk (including Delete All Hidden within the current location). Confirm first; remove stored assets and related records. Never delete on swipe.
 
 ## 03  Implementation roadmap
 
