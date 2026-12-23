@@ -181,7 +181,7 @@ export function PhotographerPhotos({
     dialog.addEventListener("close", onClose, { once: true });
     const advance = async () => {
       if (closed || !dialog.open) return;
-      const stage = dialog.querySelector(".photo-view-front");
+      const stage = dialog.querySelector(".photo-view-image");
       const direction = decision === "SELECTED" ? 1 : -1;
       if (
         stage?.animate &&
@@ -275,7 +275,9 @@ export function PhotographerPhotos({
           ) {
             const image =
               previous.querySelector<HTMLImageElement>(".photo-view-front");
-            if (image?.complete && image.naturalWidth > 0 && image.animate) {
+            const layer =
+              previous.querySelector<HTMLElement>(".photo-view-image");
+            if (image?.complete && image.naturalWidth > 0 && layer?.animate) {
               // Give the new modal a frame before revealing the animated image.
               await new Promise<void>((resolve) =>
                 requestAnimationFrame(() =>
@@ -285,7 +287,7 @@ export function PhotographerPhotos({
               if (returnClosed || !previous.open) return;
               if (!image.isConnected || !image.complete || !image.naturalWidth)
                 continue;
-              const animation = image.animate(
+              const animation = layer.animate(
                 [
                   {
                     transform: `translateX(${direction * 100}vw) rotate(${direction * 8}deg)`,
@@ -463,7 +465,9 @@ export function PhotographerPhotos({
                           void decide("REJECTED", p, visible[i + 1], dialog);
                       }}
                     >
-                      <kbd aria-hidden="true">←</kbd>
+                      <span className="photo-view-arrow" aria-hidden="true">
+                        ←
+                      </span>
                       Hide
                     </button>
                   )}
@@ -483,8 +487,10 @@ export function PhotographerPhotos({
                         void decide("SELECTED", p, visible[i + 1], dialog);
                     }}
                   >
+                    <span className="photo-view-arrow" aria-hidden="true">
+                      →
+                    </span>
                     {p.status === "SELECTED" ? "Unpick" : "Pick"}
-                    {p.status !== "SELECTED" && <kbd aria-hidden="true">→</kbd>}
                   </button>
                 </div>
                 <div className="photo-review-danger">

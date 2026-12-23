@@ -854,7 +854,7 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
 }
 .photo-view-dialog .photo-view-undo:disabled { opacity: .48; cursor: default; }
 .photo-view-undo:hover:enabled { background: #344437; }
-.photo-view-dialog[data-returning] .photo-view-front { visibility: hidden; }
+.photo-view-dialog[data-returning] .photo-view-image { visibility: hidden; }
 .photo-view-dialog h2 {
   flex: 1 1 auto;
   min-width: 0;
@@ -866,8 +866,17 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
   line-height: 1.25;
 }
 .photo-view-stage { position: relative; container-type: size; flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.photo-view-image {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: min(100cqw, calc(100cqh * var(--view-ratio)));
+  height: min(100cqh, calc(100cqw / var(--view-ratio)));
+  margin: auto;
+  transition: transform 170ms ease-out;
+}
 .photo-view-front, .photo-view-underlay { position: absolute; inset: 0; }
-.photo-view-pick-mark {
+.photo-view-status-mark {
   position: absolute;
   z-index: 2;
   top: 12px;
@@ -876,26 +885,72 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid #8a7336;
+  border: 1px solid;
   border-radius: 50%;
-  background: rgb(21 24 20 / 82%);
-  color: #f6cb58;
-  font-size: 24px;
-  line-height: 1;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 65%);
+  cursor: default;
+}
+.photo-view-status-mark svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+.photo-view-status-mark[data-decision="SELECTED"] {
+  border-color: #f6cb58;
+  background: #171e19;
+  color: #ffda64;
+}
+.photo-view-status-mark[data-decision="REJECTED"] {
+  border-color: #fff;
+  background: #b4232d;
+  color: #fff;
+}
+.photo-view-status-mark[data-decision="REJECTED"] svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.6;
+}
+.photo-view-status-mark[data-decision="SELECTED"] svg path {
+  fill: currentColor;
+  stroke: #171e19;
+  stroke-linejoin: round;
+  stroke-width: 0.7;
+}
+.photo-view-status-mark::after {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 3;
+  width: max-content;
+  max-width: min(260px, 70vw);
+  padding: 8px 10px;
+  border: 1px solid #52634f;
+  border-radius: 6px;
+  background: #111815;
+  color: #f0f4ef;
+  content: attr(data-tooltip);
+  font: 500 13px/1.35 Arial, Helvetica, sans-serif;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+.photo-view-status-mark:hover::after,
+.photo-view-status-mark:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
 }
 .photo-view-front {
-  z-index: 1;
-  width: min(100cqw, calc(100cqh * var(--view-ratio)));
-  height: auto;
-  aspect-ratio: var(--view-ratio);
-  margin: auto;
-  transition: transform 170ms ease-out;
+  width: 100%;
+  height: 100%;
 }
-.photo-view-front[data-dragging="true"] { transition: none; }
+.photo-view-image[data-dragging="true"] { transition: none; }
 .photo-view-underlay { width: 100%; height: 100%; opacity: var(--peek-opacity, 0); pointer-events: none; }
 .photo-view-dialog[data-advancing] .photo-view-underlay { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .photo-view-front { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .photo-view-image { transition: none; } }
 .photo-view-stage img { display: block; object-fit: contain; }
 .photo-view-dialog > .photo-view-status {
   flex: 0 0 auto;
@@ -927,20 +982,7 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
 }
 .photo-view-navigation button:hover:enabled { background: #344437; }
 .photo-view-dialog .photo-view-navigation button:disabled { cursor: default; }
-.photo-view-guide, .photo-view-guide-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.photo-view-guide {
-  flex-wrap: wrap;
-  column-gap: 18px;
-  padding-inline: 6px;
-  color: #b5c3b8;
-  font-size: .75rem;
-}
-.photo-view-guide-item { white-space: nowrap; }
-.photo-view-arrow, .photo-view-guide kbd {
+.photo-view-arrow {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -951,12 +993,6 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
   border-radius: 4px;
   color: #e7efe8;
   font: 600 18px/1 Arial, Helvetica, sans-serif;
-}
-.photo-view-guide-label { color: #e7efe8; }
-.photo-view-touch-hint { display: none; }
-@media (pointer: coarse) {
-  .photo-view-key-hint { display: none; }
-  .photo-view-touch-hint { display: contents; }
 }
 .photo-view-toolbar {
   flex: none;
@@ -992,6 +1028,15 @@ html:has(.photo-view-dialog[open]) { overflow: hidden; }
 .photo-view-toolbar button:disabled { opacity: .48; }
 .photo-view-toolbar button.photo-review-select { background: #c7f59a; color: #15210f; }
 .photo-view-toolbar button.photo-review-select:hover:enabled { background: #d5ffae; }
+.photo-view-toolbar button .photo-view-arrow {
+  color: currentColor;
+  border-color: currentColor;
+}
+.photo-view-toolbar button.photo-review-select .photo-view-arrow {
+  border-color: #24352b;
+  background: #24352b;
+  color: #f0f4ef;
+}
 .photo-review-danger button { color: #ffc6bc; border-color: #805047; background: transparent; }
 .photo-view-toolbar kbd {
   padding-inline: 4px;

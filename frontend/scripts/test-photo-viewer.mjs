@@ -528,6 +528,27 @@ export async function testPhotoViewer({
       ["Hide", "Pick"],
     );
     assert.equal(
+      await js(`!!document.querySelector('dialog[open] .photo-view-guide')`),
+      false,
+    );
+    assert.match(
+      await js(
+        `document.querySelector('dialog[open] .photo-review-select').innerText.trim()`,
+      ),
+      /^→\s*Pick$/,
+    );
+    assert.equal(
+      await js(`(() => {
+        const button = document.querySelector('dialog[open] .photo-review-select');
+        const arrow = button.querySelector('.photo-view-arrow');
+        const buttonStyle = getComputedStyle(button);
+        const arrowStyle = getComputedStyle(arrow);
+        return arrowStyle.color !== buttonStyle.color &&
+          arrowStyle.backgroundColor !== buttonStyle.backgroundColor;
+      })()`),
+      true,
+    );
+    assert.equal(
       await js("document.querySelector('.cull-controls select').value"),
       "All",
     );
@@ -570,7 +591,7 @@ export async function testPhotoViewer({
       );
       const startCount = await js("window.cullStarts");
       await wait(
-        `document.querySelector('dialog[open] .photo-view-front').style.transform.includes('translateX(${direction * distance}px)')`,
+        `document.querySelector('dialog[open] .photo-view-image').style.transform.includes('translateX(${direction * distance}px)')`,
       );
       assert.ok(
         await js(
@@ -604,7 +625,7 @@ export async function testPhotoViewer({
       window.undoAnimations = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, options) {
-        if (this.classList.contains('photo-view-front')) {
+        if (this.classList.contains('photo-view-image')) {
           if (frames[0].opacity === 0) window.undoAnimations.push(frames[0].transform);
           else {
             window.swipeAnimations.push(frames[1].transform);
@@ -617,7 +638,7 @@ export async function testPhotoViewer({
     })()`);
     await swipe(1, 35);
     await wait(
-      `!document.querySelector('dialog[open] .photo-view-front').style.transform`,
+      `!document.querySelector('dialog[open] .photo-view-image').style.transform`,
     );
     assert.equal(
       await js("window.cullStarts"),
@@ -670,9 +691,38 @@ export async function testPhotoViewer({
     );
     assert.equal(
       await js(
-        `document.querySelector('dialog[open] .photo-view-pick-mark')?.getAttribute('aria-label')`,
+        `document.querySelector('dialog[open] .photo-view-status-mark')?.getAttribute('aria-label')`,
       ),
-      "Photographer's pick",
+      "The photographer picked this photo as a favourite",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-status-mark')?.getAttribute('data-tooltip')`,
+      ),
+      "The photographer picked this photo as a favourite",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-status-mark svg path') !== null`,
+      ),
+      true,
+    );
+    assert.equal(
+      await js(`(() => {
+        const image = document.querySelector('dialog[open] .photo-view-front').getBoundingClientRect();
+        const mark = document.querySelector('dialog[open] .photo-view-status-mark').getBoundingClientRect();
+        return mark.right <= image.right && mark.left >= image.left &&
+          mark.top >= image.top && mark.bottom <= image.bottom;
+      })()`),
+      true,
+    );
+    const starPoint = await js(`(() => {
+      const rect = document.querySelector('dialog[open] .photo-view-status-mark').getBoundingClientRect();
+      return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    })()`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", ...starPoint });
+    await wait(
+      `getComputedStyle(document.querySelector('dialog[open] .photo-view-status-mark'), '::after').visibility === 'visible'`,
     );
     const savedSelectionRequests = await js("window.cullStarts");
     await swipe(1);
@@ -770,6 +820,48 @@ export async function testPhotoViewer({
     );
     await key("Escape", "Escape");
     await js(`document.querySelector('${portraitSelector}').click()`);
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-status-mark')?.getAttribute('data-decision')`,
+      ),
+      "REJECTED",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-status-mark')?.getAttribute('data-tooltip')`,
+      ),
+      "This photo is hidden from clients",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('dialog[open] .photo-view-status-mark svg path')?.getAttribute('d')`,
+      ),
+      "m6 6 12 12M18 6 6 18",
+    );
+    assert.equal(
+      await js(`getComputedStyle(document.querySelector('dialog[open] .photo-view-status-mark')).backgroundColor`),
+      "rgb(180, 35, 45)",
+    );
+    assert.equal(
+      await js(`(() => {
+        const image = document.querySelector('dialog[open] .photo-view-front').getBoundingClientRect();
+        const mark = document.querySelector('dialog[open] .photo-view-status-mark').getBoundingClientRect();
+        return mark.right <= image.right && mark.left >= image.left &&
+          mark.top >= image.top && mark.bottom <= image.bottom;
+      })()`),
+      true,
+    );
+    const hiddenMarkPoint = await js(`(() => {
+      const rect = document.querySelector('dialog[open] .photo-view-status-mark').getBoundingClientRect();
+      return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    })()`);
+    await call("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...hiddenMarkPoint,
+    });
+    await wait(
+      `getComputedStyle(document.querySelector('dialog[open] .photo-view-status-mark'), '::after').visibility === 'visible'`,
+    );
     await activate("dialog[open]", "Unhide");
     await wait(
       `!document.querySelector('${portraitSelector} [data-decision]') && !document.querySelector('dialog[open] [aria-keyshortcuts=ArrowLeft]')?.disabled`,

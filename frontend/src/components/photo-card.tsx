@@ -418,19 +418,9 @@ export function PhotoCard({
             });
           }}
         >
-          {decision === "SELECTED" && (
-            <span
-              className="photo-view-pick-mark"
-              role="img"
-              aria-label="Photographer's pick"
-              title="Photographer's pick"
-            >
-              ★
-            </span>
-          )}
           {displayed && (
-            <img
-              className="photo-view-front"
+            <div
+              className="photo-view-image"
               data-dragging={drag !== 0}
               style={
                 {
@@ -440,14 +430,48 @@ export function PhotoCard({
                     : undefined,
                 } as CSSProperties
               }
-              src={displayed.view.url}
-              width={displayed.view.width}
-              height={displayed.view.height}
-              alt={filename}
-              data-quality={displayed.quality}
-              decoding="async"
-              onError={() => setError("The image could not load. Try again.")}
-            />
+            >
+              {decision !== "UNREVIEWED" && (
+                <span
+                  className="photo-view-status-mark"
+                  data-decision={decision}
+                  role="img"
+                  tabIndex={0}
+                  aria-label={
+                    decision === "SELECTED"
+                      ? "The photographer picked this photo as a favourite"
+                      : "This photo is hidden from clients"
+                  }
+                  data-tooltip={
+                    decision === "SELECTED"
+                      ? "The photographer picked this photo as a favourite"
+                      : "This photo is hidden from clients"
+                  }
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    focusable="false"
+                  >
+                    {decision === "SELECTED" ? (
+                      <path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" />
+                    ) : (
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    )}
+                  </svg>
+                </span>
+              )}
+              <img
+                className="photo-view-front"
+                src={displayed.view.url}
+                width={displayed.view.width}
+                height={displayed.view.height}
+                alt={filename}
+                data-quality={displayed.quality}
+                decoding="async"
+                onError={() => setError("The image could not load. Try again.")}
+              />
+            </div>
           )}
           {displayed && nextPreview && underlayFailed !== nextPreview.url && (
             <img
@@ -499,29 +523,6 @@ export function PhotoCard({
             </span>{" "}
             Next
           </button>
-          <div className="photo-view-guide">
-            <span className="photo-view-key-hint">
-              <span className="photo-view-guide-item">
-                <kbd>↑</kbd>
-                <kbd>↓</kbd> or scroll to browse
-              </span>
-            </span>
-            <span className="photo-view-touch-hint">
-              <span className="photo-view-guide-label">Swipe</span>
-              <span className="photo-view-guide-item">
-                <span className="photo-view-arrow">↑</span> Next
-              </span>
-              <span className="photo-view-guide-item">
-                <span className="photo-view-arrow">↓</span> Previous
-              </span>
-            </span>
-            <span className="photo-view-guide-item">
-              <span className="photo-view-arrow">←</span> Hide
-            </span>
-            <span className="photo-view-guide-item">
-              <span className="photo-view-arrow">→</span> Pick
-            </span>
-          </div>
         </div>
         <div className="photo-view-toolbar">
           {reviewControls}
