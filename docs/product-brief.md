@@ -63,7 +63,7 @@ Performance: Lazy-load thumbnails, cache authorised assets, preload nearby previ
 
 ### Photographer culling before sharing
 
-Reuse review interface: Photographers select photos or hide them from clients in the current folder. Selecting a photo makes it a photographer’s pick, marked with a gold star in the grid and full-screen viewer and available in a Photographer’s picks filter. Hidden photos remain in the photographer’s Hidden view for undo or restore.
+Reuse review interface: Photographers select photos or hide them from clients in the current folder. Selecting a photo makes it a photographer’s pick, marked with a gold star in the grid and at the top-right corner of the displayed image in the full-screen viewer. Hovering the full-screen star explains that the photographer picked the photo as a favourite. Hidden photos show a red cross in the same full-screen position; hovering explains that the photo is hidden from clients. Picks are available in a Photographer’s picks filter. Hidden photos remain in the photographer’s Hidden view for undo or restore.
 
 Deletion: Only photographers can permanently delete photos individually or in bulk (including Delete All Hidden within the current location). Confirm first; remove stored assets and related records. Never delete on swipe.
 

@@ -21,7 +21,7 @@ root folder. Per-batch Optimised/Original determines retained JPEG quality; RAW 
 | [x] | Uncropped photo grid and fit-to-screen viewer | Justified rows preserve proportions; portrait, landscape and panorama images fit desktop/mobile screens without viewer scrolling |
 | [x] | Desktop grid density and progressive full-screen viewing | Command-scroll or thumbnail-size slider; zoom in beyond maximum to open the central visible photo |
 | [x] | Implement photographer culling | All/Undecided/Photographer’s picks/Hidden filters, restore, undo, confirmed single/bulk deletion and retryable R2 cleanup. Tested locally. |
-| [x] | Mark photographer’s picks | Swipe right/Select marks a pick; show its gold star in the grid and full-screen viewer. |
+| [x] | Mark photographer’s picks and hidden photos | Show a gold pick star or red hidden cross in the grid and at the displayed image’s top-right in full-screen review, with hover explanations. |
 | [ ] | Validate hosted culling | Apply the culling migration and test with disposable photos at root and in a folder. |
 | [ ] | Share project or folder | Together: link hashing/revocation, name entry, session cookie, current descendant/visibility checks on all reads and writes |
 | [ ] | Reviewer proofing | AI handles gestures/UI; implement reviewer-specific SELECTED/REJECTED/UNREVIEWED persistence and comments together; clients start with all visible photos UNREVIEWED and see photographer-pick stars; never modify another session |
